@@ -1,0 +1,62 @@
+# Added by the test suite installer, loaded automatically by docker compose.
+
+services:
+  # QGIS Server with the GeoMapFish plugin, serves qgisserver/project.qgs (copy of ../data/gmf_project.qgs)
+  qgisserver:
+    extends:
+      file: docker-compose-lib.yaml
+      service: qgisserver
+    volumes_from:
+      - config:ro
+    environment:
+      - QGIS_SERVER_LANDING_PAGE_PROJECTS_DIRECTORIES=/etc/qgisserver/
+      # With TRUE, the OGC API Features items fail with "Offset for features to retrieve [0--1]"
+      - QGIS_SERVER_TRUST_LAYER_METADATA=FALSE
+      # Known bug of the GeoMapFish plugin: accesscontrol.py calls self.get_roles(self.DBSession()) without
+      # closing the session, the connections stay "idle in transaction" and the pool of each QGIS process
+      # (5 + 25) is exhausted under the load of the tests (500 after 30 s). Recycle the QGIS processes before
+      # their pool is full, it closes their connections.
+      - FCGID_MAX_REQUESTS_PER_PROCESS=20
+      - FCGID_MAX_PROCESSES=4
+
+  db:
+    # 4 QGIS processes and the geoportal with pools of 5 + 25 connections
+    command:
+      - postgres
+      - -c
+      - max_connections=200
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready --host=localhost --username=$${POSTGRES_USER} --dbname=$${POSTGRES_DB}
+      interval: 2s
+      retries: 30
+
+  alembic:
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Loads the demo data and the GeoMapFish admin configuration from ../data,
+  # only if the demo schema doesn't exist. Run with: docker compose run --rm prepare_data
+  prepare_data:
+    image: ghcr.io/camptocamp/postgres:${POSTGRES_TAG}
+    profiles:
+      - setup
+    environment:
+      - PGHOST
+      - PGPORT
+      - PGUSER
+      - PGPASSWORD
+      - PGDATABASE
+    volumes:
+      - ../data:/data:ro
+    command:
+      - sh
+      - -c
+      - |
+        if [ "$$(psql --tuples-only --no-align --command="SELECT count(*) FROM pg_namespace WHERE nspname = 'demo'")" = 1 ]; then
+          echo 'Data already loaded'
+        else
+          psql --set=ON_ERROR_STOP=1 --single-transaction --file=/data/gmf_data.sql --file=/data/gmf_theme.sql
+        fi

@@ -1,0 +1,55 @@
+"""
+Configure the GeoGirafe frontend (front/public/config.json.tmpl) for the demo data in EPSG:2056,
+with the GeoMapFish login, print, share and search.
+
+Usage: configure_front.py <config.json.tmpl> <host name of the application>
+"""
+
+import json
+import sys
+
+path = sys.argv[1]
+host_name = sys.argv[2]
+backend_url = "${VISIBLE_WEB_PROTOCOL}://${VISIBLE_WEB_HOST}${VISIBLE_ENTRY_POINT}"
+
+with open(path, encoding="utf-8") as config_file:
+    config = json.load(config_file)
+
+config["gmfauth"] = {"url": backend_url, "audience": [host_name], "loginMode": "form"}
+config["print"] = {"url": f"{backend_url}printproxy/", "defaultLayout": "1 A4 portrait"}
+config["share"] = {
+    "service": "gmf",
+    "createUrl": f"{backend_url}short/create",
+    "iframeBaseUrl": f"{backend_url}iframe_api",
+}
+config["search"] = {
+    "providers": [
+        {
+            "type": "geomapfish",
+            "url": f"{backend_url}search?limit=50&partitionlimit=10&interface=desktop&query=###SEARCHTERM###&lang=en",
+        }
+    ]
+}
+
+config["themes"]["defaultTheme"] = "demo"
+config["projections"] = {"EPSG:2056": "MN95", "EPSG:3857": "WebMercator", "EPSG:4326": "WGS84"}
+config["crs"] = [
+    {
+        "code": "EPSG:2056",
+        "definition": "+proj=somerc +lat_0=46.9524055555556 +lon_0=7.43958333333333 +k_0=1 +x_0=2600000 "
+        "+y_0=1200000 +ellps=bessel +towgs84=674.374,15.056,405.346,0,0,0,0 +units=m +no_defs +type=crs",
+    }
+]
+config["map"].update(
+    {
+        "srid": "EPSG:2056",
+        "startPosition": "2558000,1211000",
+        "startZoom": "4",
+        "maxExtent": "2420000,1030000,2900000,1360000",
+        "scales": [1000000, 400000, 200000, 80000, 40000, 20000, 10000, 8000, 6000, 4000, 2000, 1000, 500, 250, 100, 50],
+    }
+)
+
+with open(path, "w", encoding="utf-8", newline="\n") as config_file:
+    json.dump(config, config_file, indent=2, ensure_ascii=False)
+    config_file.write("\n")

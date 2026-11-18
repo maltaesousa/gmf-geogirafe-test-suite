@@ -1,0 +1,15 @@
+{
+  "name": "gmf-geogirafe-test-suite",
+  "private": true,
+  "description": "Playwright tests of a GeoMapFish geoportal with the GeoGirafe frontend",
+  "scripts": {
+    "test": "playwright test",
+    "report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.61.0",
+    "@types/node": "22.19.1",
+    "lz-string": "1.5.0",
+    "typescript": "5.9.3"
+  }
+}
