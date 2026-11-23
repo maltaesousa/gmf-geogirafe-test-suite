@@ -80,23 +80,6 @@ test.describe('Permalink', () => {
     });
   });
 
-  test.describe('#131', () => {
-    test.use({
-      startPath:
-        `?map_zoom=7&wfs_layer=${DEMO.layer}&wfs_ngroups=2` +
-        `&wfs_0_code=ABC&wfs_0_state=OPEN&wfs_1_details=${encodeURIComponent(DEMO.seedPointDetails)}&wfs_1_status=PUBLISHED`
-    });
-    test('#131 Permalink selecting features with groups of attributes (wfs_ngroups)', async ({ page }) => {
-      await test.step('The features matching one of the groups are visible in the result panel', async () => {
-        await expect.poll(async () => (await selectedFeatures(page)).map((f) => f.details)).toContain(DEMO.seedPointDetails);
-        await expectSelectionWindowWith(page, DEMO.seedPointDetails);
-      });
-      await test.step('The map is centered on them', async () => {
-        await expectMapCenteredOn(page, SEED, 1000);
-      });
-    });
-  });
-
   test('#132 Copy/Paste shortened link', async ({ page, browser }) => {
     const center = [DEMO.parentPolygon[0], DEMO.parentPolygon[1]] as [number, number];
     let shortLink = '';

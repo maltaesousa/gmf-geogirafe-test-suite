@@ -4,7 +4,8 @@
 # 1. Downloads install.ps1 from https://github.com/geomapfish/getting_started and runs it,
 #    the answers to its questions are read from .env (the defaults of install.ps1 are used otherwise).
 # 2. Configures the project: https://app.localhost:5757, BASICAUTH=True, QGIS Server with
-#    data/gmf_project.qgs, demo data and GeoMapFish admin configuration from data/*.sql.
+#    data/gmf_project.qgs, demo data and GeoMapFish admin configuration from data/*.sql,
+#    pgAdmin on the database at https://app.localhost:5757/pg_admin.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File .\install.ps1 [-Force]
 #   -Force: remove an existing installation of the project first (containers and database included).
@@ -208,6 +209,20 @@ if (Test-Path 'front\public\config.json.tmpl')
 & $python (Join-Path $suiteDir 'setup\configure_headers.py') 'geoportal\vars.yaml'
 Assert-Native 'The HTTP headers configuration'
 
+# pgAdmin at /pg_admin: the project overrides the HAProxy template of the geomapfish-config image
+$gmfConfigVersion = ([IO.File]::ReadAllText((Resolve-Path 'env.default').Path) |
+    Select-String '(?m)^GEOMAPFISH_MAIN_MINOR_VERSION=(.*?)\s*$').Matches[0].Groups[1].Value
+$gmfConfigImage = "ghcr.io/camptocamp/geomapfish-config:$gmfConfigVersion"
+New-Item -ItemType Directory -Force 'haproxy' | Out-Null
+$containerId = docker create $gmfConfigImage
+Assert-Native "docker create $gmfConfigImage"
+docker cp "${containerId}:/etc/haproxy/haproxy.cfg.tmpl" 'haproxy\haproxy.cfg.tmpl'
+$cpExitCode = $LASTEXITCODE
+docker rm $containerId | Out-Null
+if ($cpExitCode -ne 0) { Fail "The copy of the HAProxy configuration template failed (exit code $cpExitCode)." }
+& $python (Join-Path $suiteDir 'setup\configure_haproxy.py') 'haproxy\haproxy.cfg.tmpl'
+Assert-Native 'The HAProxy configuration'
+
 git add --all
 git commit --quiet -m "Configure the test suite environment"
 Assert-Native 'git commit'
@@ -244,4 +259,5 @@ Write-Host ""
 Write-Host "---------------------------------------------------------------------------"
 Ok "DONE!"
 Write-Host "The application is at $url (user admin, password admin)"
+Write-Host "pgAdmin is at ${url}pg_admin"
 Write-Host "The project is in $projectDir"

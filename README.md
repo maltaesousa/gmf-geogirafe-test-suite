@@ -8,6 +8,8 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 
 L'application tourne ensuite sur https://app.localhost:5757 (`admin` / `admin`). Ajouter `-Force` pour réinstaller.
 
+On peut consulter la base de données sur https://app.localhost:5757/pg_admin
+
 Tests Playwright (un fichier par epic dans `tests/`, tests écartés dans `tests-non-realisables.md`) :
 
 ```powershell

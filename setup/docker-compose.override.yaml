@@ -37,6 +37,56 @@ services:
       db:
         condition: service_healthy
 
+  # pgAdmin on the database of the composition, at https://<host>:<port>/pg_admin (routed by the front,
+  # see haproxy/haproxy.cfg.tmpl). Desktop mode: no login, the db server is preconfigured with its password.
+  pgadmin:
+    image: dpage/pgadmin4:9
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      - PGHOST
+      - PGPORT
+      - PGUSER
+      - PGPASSWORD
+      - PGDATABASE
+      - PGSSLMODE
+      # Served under /pg_admin, the front passes the path as is
+      - SCRIPT_NAME=/pg_admin
+      - PGADMIN_CONFIG_SERVER_MODE=False
+      - PGADMIN_CONFIG_MASTER_PASSWORD_REQUIRED=False
+      # Required by the entrypoint, not used in desktop mode
+      - PGADMIN_DEFAULT_EMAIL=admin@example.com
+      - PGADMIN_DEFAULT_PASSWORD=admin
+      - PGADMIN_SERVER_JSON_FILE=/tmp/servers.json
+      - PGADMIN_REPLACE_SERVERS_ON_STARTUP=True
+      # Copied to /var/lib/pgadmin/.pgpass by the entrypoint
+      - PGPASS_FILE=/tmp/pgpass
+      - PGADMIN_DISABLE_POSTFIX=True
+    entrypoint:
+      - sh
+      - -c
+      - |
+        cat > /tmp/servers.json <<EOF
+        {
+          "Servers": {
+            "1": {
+              "Name": "GeoMapFish ($${PGHOST})",
+              "Group": "Servers",
+              "Host": "$${PGHOST}",
+              "Port": $${PGPORT},
+              "MaintenanceDB": "$${PGDATABASE}",
+              "Username": "$${PGUSER}",
+              "SSLMode": "$${PGSSLMODE:-prefer}",
+              "PassFile": "/var/lib/pgadmin/.pgpass"
+            }
+          }
+        }
+        EOF
+        echo "*:*:*:$${PGUSER}:$${PGPASSWORD}" > /tmp/pgpass
+        exec /entrypoint.sh
+
   # Loads the demo data and the GeoMapFish admin configuration from ../data,
   # only if the demo schema doesn't exist. Run with: docker compose run --rm prepare_data
   prepare_data:
