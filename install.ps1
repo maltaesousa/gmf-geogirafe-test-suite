@@ -4,8 +4,11 @@
 # 1. Downloads install.ps1 from https://github.com/geomapfish/getting_started and runs it,
 #    the answers to its questions are read from .env (the defaults of install.ps1 are used otherwise).
 # 2. Configures the project: https://app.localhost:5757, BASICAUTH=True, QGIS Server with
-#    data/gmf_project.qgs, demo data and GeoMapFish admin configuration from data/*.sql,
-#    pgAdmin on the database at https://app.localhost:5757/pg_admin.
+#    data/gmf_project.qgs, MapServer layers of setup/mapserver (only in EPSG:2056, like in production),
+#    demo data and GeoMapFish admin configuration from data/*.sql,
+#    pgAdmin on the database at https://app.localhost:5757/pg_admin,
+#    HTTPS certificate signed by a local CA added to the trusted root certificates of the current user
+#    (Windows asks for a confirmation the first time).
 #
 # Usage: powershell -ExecutionPolicy Bypass -File .\install.ps1 [-Force]
 #   -Force: remove an existing installation of the project first (containers and database included).
@@ -75,7 +78,7 @@ $global:GmfInstallAnswers = @(
   @{ Pattern = 'version do you want to install'; Value = (Get-Config 'gmfver') }
   @{ Pattern = 'frontend do you want'; Value = (Get-Config 'frontend') }
   @{ Pattern = 'name of your project'; Value = $projname }
-  @{ Pattern = 'coordinate system'; Value = (Get-Config 'srid') }
+  @{ Pattern = 'coordinate system'; Value = (Get-Config 'srid' '2056') }
   @{ Pattern = 'extent do you want'; Value = (Get-Config 'extent') }
   @{ Pattern = 'email do you want to use for git'; Value = $gitmail }
   @{ Pattern = 'name do you want to use for git'; Value = $gitname }
@@ -179,6 +182,18 @@ if ($content -notmatch '\[sitn_internet_master\]')
   [IO.File]::WriteAllText($pgService, $content, $utf8NoBom)
 }
 
+# MapServer layers of the test suite (only in EPSG:2056, like in production), in the OGC server
+# 'MapServer' of the admin
+Copy-Item (Join-Path $suiteDir 'setup\mapserver\test_suite.map.tmpl') 'mapserver\test_suite.map.tmpl'
+$mapfile = (Resolve-Path 'mapserver\mapserver.map.tmpl').Path
+$content = [IO.File]::ReadAllText($mapfile)
+if ($content -notmatch 'INCLUDE "test_suite\.map"')
+{
+  $content = [regex]::Replace($content, '(?m)^([ \t]*)INCLUDE "demo\.map"[ \t]*(?=\r?$)', "`$0`n`$1INCLUDE `"test_suite.map`"")
+  if ($content -notmatch 'INCLUDE "test_suite\.map"') { Fail 'INCLUDE "demo.map" not found in mapserver\mapserver.map.tmpl.' }
+  [IO.File]::WriteAllText($mapfile, $content, $utf8NoBom)
+}
+
 # QGIS Server and data loading services
 Copy-Item (Join-Path $suiteDir 'setup\docker-compose.override.yaml') 'docker-compose.override.yaml'
 $gitignore = (Resolve-Path '.gitignore').Path
@@ -222,6 +237,33 @@ docker rm $containerId | Out-Null
 if ($cpExitCode -ne 0) { Fail "The copy of the HAProxy configuration template failed (exit code $cpExitCode)." }
 & $python (Join-Path $suiteDir 'setup\configure_haproxy.py') 'haproxy\haproxy.cfg.tmpl'
 Assert-Native 'The HAProxy configuration'
+
+# HTTPS certificate of the front, signed by a local CA (kept in .certs, reused by the next installations)
+$certsDir = Join-Path $suiteDir '.certs'
+New-Item -ItemType Directory -Force $certsDir | Out-Null
+# The script is read through tr: a CRLF checkout would break sh
+docker run --rm --entrypoint sh -v "${certsDir}:/certs" -v "$(Join-Path $suiteDir 'setup'):/setup:ro" `
+  $gmfConfigImage -c "tr -d '\r' < /setup/generate_certs.sh | sh -s -- '$gmf_host'"
+Assert-Native 'The certificate generation'
+
+# Trust the CA for the current user, like a certificate of a public CA in production
+$caCert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (Join-Path $certsDir 'ca.crt')
+$trusted = Get-ChildItem Cert:\CurrentUser\Root, Cert:\LocalMachine\Root | Where-Object Thumbprint -eq $caCert.Thumbprint
+if (-not $trusted)
+{
+  Write-Host "Adding the test suite CA to the trusted root certificates of the current user," -ForegroundColor Yellow
+  Write-Host "accept the Windows security warning..." -ForegroundColor Yellow
+  try
+  {
+    Import-Certificate -FilePath (Join-Path $certsDir 'ca.crt') -CertStoreLocation Cert:\CurrentUser\Root -ErrorAction Stop | Out-Null
+    Ok "The CA $($caCert.Subject) is trusted."
+  }
+  catch
+  {
+    Nok "The CA is not trusted ($($_.Exception.Message)): the browsers will show a certificate warning"
+    Nok "and the GeoGirafe service worker (authentication) won't work. Import $certsDir\ca.crt manually."
+  }
+}
 
 git add --all
 git commit --quiet -m "Configure the test suite environment"

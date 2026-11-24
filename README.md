@@ -1,20 +1,20 @@
 # GeoMapFish / GeoGirafe test suite
 
-Installation du géoportail (Docker Desktop, git et Python avec `pyyaml` requis), paramètres dans `.env` :
+Installation of the geoportal (requires Docker Desktop, git and Python with `pyyaml`), settings in `.env`:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
-L'application tourne ensuite sur https://app.localhost:5757 (`admin` / `admin`). Ajouter `-Force` pour réinstaller.
+The application then runs at https://app.localhost:5757 (`admin` / `admin`). Add `-Force` to reinstall.
 
-On peut consulter la base de données sur https://app.localhost:5757/pg_admin
+The database can be browsed at https://app.localhost:5757/pg_admin
 
-Tests Playwright (un fichier par epic dans `tests/`, tests écartés dans `tests-non-realisables.md`) :
+Playwright tests (one file per epic in `tests/`, discarded tests in `tests-non-realisables.md`):
 
 ```powershell
 npm install
 npx playwright install chromium
-powershell -ExecutionPolicy Bypass -File .\run-tests.ps1            # tous les epics, rapport : npx playwright show-report
-powershell -ExecutionPolicy Bypass -File .\run-tests.ps1 editing    # un epic
+powershell -ExecutionPolicy Bypass -File .\run-tests.ps1            # all the epics, report: npx playwright show-report
+powershell -ExecutionPolicy Bypass -File .\run-tests.ps1 editing    # one epic
 ```

@@ -1,4 +1,5 @@
 /.cache/
+/.certs/
 /install.log
 /my-super-gmf-app/
 /node_modules/

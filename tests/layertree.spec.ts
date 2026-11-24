@@ -639,6 +639,8 @@ test.describe('Layertree (logged in)', () => {
     await test.step('Remove all the layers of a group one by one: the group and its parent are removed', async () => {
       await clickTreeButton(page, DEMO.layer, 'Remove layer');
       await expect(treeElement(page, DEMO.group)).toBeVisible();
+      await clickTreeButton(page, DEMO.mapserverLayer, 'Remove layer');
+      await expect(treeElement(page, DEMO.group)).toBeVisible();
       await clickTreeButton(page, DEMO.privateLayer, 'Remove layer');
       await expect(treeElement(page, DEMO.group)).toHaveCount(0);
       await expect(treeElement(page, DEMO.theme)).toHaveCount(0);

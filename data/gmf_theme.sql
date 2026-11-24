@@ -58,6 +58,25 @@ INSERT INTO main.interface_layer (interface_id, layer_id)
 SELECT f.id, l.id FROM main.interface f, main.treeitem l
 WHERE f.name IN ('desktop', 'mobile') AND l.type = 'l_wms' AND l.name = 'demo_private';
 
+-- Public layer of the OGC server 'MapServer' (created by GeoMapFish), layer demo_parent of
+-- mapserver/test_suite.map: like in production, it's only published in EPSG:2056.
+WITH item AS (
+    INSERT INTO main.treeitem (type, name) VALUES ('l_wms', 'demo_mapserver') RETURNING id
+), layer AS (
+    INSERT INTO main.layer (id, public) SELECT id, true FROM item RETURNING id
+)
+INSERT INTO main.layer_wms (id, ogc_server_id, layer)
+SELECT layer.id, (SELECT id FROM main.ogc_server WHERE name = 'MapServer'), 'demo_parent'
+FROM layer;
+
+INSERT INTO main.layergroup_treeitem (treegroup_id, treeitem_id, ordering)
+SELECT g.id, i.id, 2 FROM main.treeitem g, main.treeitem i
+WHERE g.type = 'group' AND g.name = 'demo_group' AND i.type = 'l_wms' AND i.name = 'demo_mapserver';
+
+INSERT INTO main.interface_layer (interface_id, layer_id)
+SELECT f.id, l.id FROM main.interface f, main.treeitem l
+WHERE f.name IN ('desktop', 'mobile') AND l.type = 'l_wms' AND l.name = 'demo_mapserver';
+
 -- Full-text search entries (the search uses the similarity function of pg_trgm)
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 

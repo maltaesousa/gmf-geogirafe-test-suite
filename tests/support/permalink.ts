@@ -1,4 +1,4 @@
-import { Browser, BrowserContext, expect, Page } from '@playwright/test';
+import { Browser, BrowserContext, BrowserContextOptions, expect, Page } from '@playwright/test';
 import LZString from 'lz-string';
 import { baseURL } from '../../playwright.config';
 import { waitForMapRendered } from './helpers';
@@ -63,17 +63,20 @@ export function rewriteShareLink(link: string, mutate: (state: Record<string, st
 /**
  * Opens a URL in a new browser context, like a link opened by another user
  * (the application state is stored in the session storage of the tab).
+ * The context doesn't inherit the options of playwright.config.ts: the service workers are allowed.
  */
 export async function openInNewContext(
   browser: Browser,
   url: string,
-  prepare?: (context: BrowserContext) => Promise<void>
+  prepare?: (context: BrowserContext) => Promise<void>,
+  options?: BrowserContextOptions
 ): Promise<Page> {
   const context = await browser.newContext({
     baseURL,
     ignoreHTTPSErrors: true,
     locale: 'en-US',
-    viewport: { width: 1600, height: 900 }
+    viewport: { width: 1600, height: 900 },
+    ...options
   });
   await context.addInitScript((key) => {
     if (!window.localStorage.getItem(key)) {

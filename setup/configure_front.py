@@ -32,6 +32,7 @@ config["search"] = {
 }
 
 config["themes"]["defaultTheme"] = "demo"
+config["basemaps"]["SwissTopoVectorTiles"] = True
 config["projections"] = {"EPSG:2056": "MN95", "EPSG:3857": "WebMercator", "EPSG:4326": "WGS84"}
 config["crs"] = [
     {

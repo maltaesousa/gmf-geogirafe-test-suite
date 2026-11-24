@@ -7,7 +7,6 @@ import {
   getView,
   mapCoordinateToPagePixel,
   openPanel,
-  patchConfig,
   patchThemes,
   findTreeItems,
   treeItem
@@ -678,13 +677,6 @@ test.describe('Drawing and measure', () => {
   });
 
   test.describe('#210 Circles and projections', () => {
-    test.beforeEach(async ({ context }) => {
-      test.info().annotations.push({ type: 'configuration', description: 'basemaps.SwissTopoVectorTiles enabled (EPSG:3857)' });
-      await patchConfig(context, (config) => {
-        config.basemaps.SwissTopoVectorTiles = true;
-      });
-    });
-
     test('#210 Circles and projections', async ({ page }) => {
       let id = '';
       await centerMap(page, CENTER, RESOLUTION);

@@ -7,6 +7,8 @@ export const DEMO = {
   layer: 'demo_edit',
   privateLayer: 'demo_private',
   privateLayerDisclaimer: 'Demo private data disclaimer',
+  /** Public layer of the OGC server MapServer, only published in EPSG:2056 (like in production) */
+  mapserverLayer: 'demo_mapserver',
   /** The seed feature of demo01_edit_point, in EPSG:2056 */
   seedPoint: [2558000, 1211000] as [number, number],
   seedPointDetails: 'Seed feature',

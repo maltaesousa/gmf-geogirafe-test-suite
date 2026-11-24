@@ -1,6 +1,7 @@
 import { Page } from '@playwright/test';
 import { test, expect } from './support/fixtures';
 import { centerMap, DEMO, getView, patchConfig, patchThemes } from './support/helpers';
+import { activateLayer, expandGroup } from './support/layertree';
 import {
   drawnFeatures,
   generateShortLink,
@@ -123,11 +124,23 @@ test.describe('Permalink', () => {
   });
 
   test.describe('#135', () => {
-    test.use({ startPath: `?layers=${DEMO.privateLayer}` });
-    test('#135 Permalink with secured layers displays the login panel', async ({ page }) => {
-      await test.step('Open a permalink with a secured layer, not logged in: the login is proposed', async () => {
-        // A message (info box or modal) invites to log in to see the secured layer
-        await expect(page.locator('girafe-infobox, girafe-modals').getByText(/log\s?in/i).first()).toBeVisible();
+    // The secured layer is only visible to the admin, the permalink is built with it
+    test.use({ loggedIn: true });
+    test('#135 Permalink with secured layers displays the login panel', async ({ page, browser }) => {
+      let link = '';
+      await test.step('Logged in, activate the secured layer and copy the long link', async () => {
+        await expandGroup(page, DEMO.group);
+        await activateLayer(page, DEMO.privateLayer);
+        link = await longShareLink(page);
+      });
+      await test.step('Open the link logged out: a message says the layer cannot be added', async () => {
+        // With the service worker, like in a real browser: the GeoMapFish authentication is initialized
+        // (session check on load) before the shared state of the hash is read
+        const other = await openInNewContext(browser, link, undefined, { serviceWorkers: 'allow' }); // explicit, it's the point of the test
+        await expect(
+          other.locator('girafe-infobox .content > div.warning', { hasText: 'you do not have the rights' })
+        ).toBeVisible();
+        await other.context().close();
       });
     });
   });
