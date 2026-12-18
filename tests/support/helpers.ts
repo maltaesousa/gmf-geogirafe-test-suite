@@ -197,20 +197,5 @@ export function findTreeItems(themes: any, name: string): any[] {
   return found;
 }
 
-/**
- * Known GeoMapFish 2.10 bug: /themes gives the WMS URL of the proxy as OGC API - Features edit URL,
- * GeoGirafe can't load the collections. Replace it by the working URL /mapserv_proxy/<ogcserver>/ogcapi,
- * to test the editing itself. The bug is tested by Editing #188.
- */
-export async function fixEditUrl(context: BrowserContext) {
-  await patchThemes(context, (themes) => {
-    for (const server of Object.values<any>(themes.ogcServers ?? {})) {
-      if (server.uses?.edit?.url) {
-        server.uses.edit.url = server.uses.edit.url.replace(/mapserv_proxy\?ogcserver=([^&]+).*/, 'mapserv_proxy/$1/ogcapi');
-      }
-    }
-  });
-}
-
 /** The OGC API - Features endpoint of the demo QGIS Server (working URL, with basic auth) */
 export const OAPIF_URL = 'mapserv_proxy/qgisserver/ogcapi';

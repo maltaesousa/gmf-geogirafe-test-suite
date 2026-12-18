@@ -1,11 +1,12 @@
 import { defineConfig, devices } from '@playwright/test';
+// app.localhost is resolved by the browsers but not by Node on Windows
+import './tests/support/localhost-dns';
 
 // URL of the geoportal installed by install.ps1
 export const baseURL = process.env.GMF_URL ?? 'https://app.localhost:5757/';
 
 export default defineConfig({
   testDir: 'tests',
-  globalSetup: './tests/support/global-setup.ts',
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: 0,

@@ -9,16 +9,16 @@ import {
   editButton,
   editPanel,
   findFeatures,
-  fixOapifProxy,
   formField,
   getFeature,
   lineString,
   lv95ToWgs84,
+  openEditPanel,
   point,
   polygon,
+  selectEditLayer,
   startEditing,
-  TEST_AREA,
-  WORKAROUND_ANNOTATION
+  TEST_AREA
 } from './support/editing';
 
 // Editing needs the read/write restriction area of role_admin
@@ -62,25 +62,21 @@ async function apiPoint(request: any, collection: string, id: number) {
   return feature?.geometry?.coordinates as [number, number] | undefined;
 }
 
-test.describe('Editing', () => {
+test.describe('Editing - services', () => {
   test.describe.configure({ timeout: 180_000 });
 
-  test('#188 OAPIF editing - entry points (strict, without workaround)', async ({ page, request }) => {
+  test('#188 OAPIF editing - edit service given by /themes', async ({ request }) => {
     await test.step('The edit service URL given by /themes is an OGC API - Features endpoint', async () => {
       const themes = await (await request.get('themes?interface=desktop&background=background')).json();
-      const editUrl: string = themes.ogcServers.qgisserver.uses.edit.url;
-      const conformance = await request.get(`${editUrl.split('?')[0].replace(/\/$/, '')}/conformance?f=json`);
-      expect(conformance.status(), `GET ${editUrl} /conformance`).toBe(200);
-    });
-
-    await test.step('An edit button is visible next to each editable layer in the layertree', async () => {
-      await treeItem(page, DEMO.layer).hover();
-      await expect(page.locator('girafe-tree-view button[tip="Edit layer"]').first()).toBeVisible();
-      await expect(toolbarButton(page, 'edit-panel')).toBeVisible();
+      const editUrl = new URL(themes.ogcServers.qgisserver.uses.edit.url);
+      editUrl.pathname = `${editUrl.pathname.replace(/\/$/, '')}/conformance`;
+      editUrl.searchParams.set('f', 'json');
+      const conformance = await request.get(editUrl.toString());
+      expect(conformance.status(), `GET ${editUrl}`).toBe(200);
     });
   });
 
-  test('#189 OAPIF editing - collection links and permissions through the proxy (strict, without workaround)', async ({
+  test('#189 OAPIF editing - collection links and permissions through the proxy', async ({
     request
   }) => {
     const collectionUrl = `${OAPIF_URL}/collections/demo01_edit_point`;
@@ -99,13 +95,10 @@ test.describe('Editing', () => {
   });
 });
 
-test.describe('Editing (with the edit URL workaround)', () => {
-  test.describe.configure({ timeout: 180_000 });
-
-  test.beforeEach(async ({ context }) => {
-    test.info().annotations.push(WORKAROUND_ANNOTATION);
-    await fixOapifProxy(context);
-  });
+test.describe('Editing', () => {
+  // One test after the other in the same worker: the tests create and select features in the same area.
+  // Not 'serial': a failed test doesn't skip the next ones.
+  test.describe.configure({ mode: 'default', timeout: 180_000 });
 
   test.afterEach(async ({ request }) => {
     await deleteTestFeatures(request, EDIT_COLLECTIONS);
@@ -116,6 +109,7 @@ test.describe('Editing (with the edit URL workaround)', () => {
       await page.locator('girafe-tree-view-group button[tip="Expand / Collapse"]').first().click();
       await treeItem(page, DEMO.layer).hover();
       await expect(page.locator('girafe-tree-view button[tip="Edit layer"]').first()).toBeVisible();
+      await expect(toolbarButton(page, 'edit-panel')).toBeVisible();
     });
 
     await test.step('Click the edit button of a layer: the editing panel opens with this layer selected', async () => {
@@ -274,7 +268,8 @@ test.describe('Editing (with the edit URL workaround)', () => {
 
     await test.step('3. Stop editing -> the layer is not editable any more', async () => {
       await toggleEditButtonInTree(page);
-      await expect(editPanel(page).locator('#layer-selector')).toHaveCount(0);
+      // The layer selector stays in the DOM, the panel is hidden
+      await expect(editPanel(page).locator('#layer-selector')).toBeHidden();
       await clickOnMap(page, [X, Y]);
       await expect(page.locator('girafe-edit-form .attribute-form')).toHaveCount(0);
     });
@@ -490,10 +485,12 @@ test.describe('Editing (with the edit URL workaround)', () => {
     });
 
     await test.step('2. Start editing -> the user is prompted to switch the map CRS', async () => {
-      await startEditing(page, 'demo05_edit_multipolygon');
+      // The prompt opens with the panel, the layer selector is disabled until it is answered
+      await openEditPanel(page);
       await expect(modal(page)).toContainText('Please switch the map to the layer coordinate system');
       await modal(page).locator('button', { hasText: 'Ok, switch' }).click();
       await expect.poll(() => page.evaluate(() => (document as any).geogirafe.state.projection)).toBe('EPSG:2056');
+      await selectEditLayer(page, 'demo05_edit_multipolygon');
     });
 
     await test.step('3. Modify a multi-polygon -> saved without precision loss, with the right dimensions', async () => {

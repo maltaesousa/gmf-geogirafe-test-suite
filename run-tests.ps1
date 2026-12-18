@@ -1,8 +1,6 @@
 #Requires -Version 5.1
 # Runs the Playwright tests one spec file (= one epic) after the other, and merges the reports.
 #
-# - Before each file, the global setup restarts qgisserver: the connection leak of the GeoMapFish QGIS Server
-#   plugin exhausts its database pool after a few minutes of tests.
 # - A file whose run is interrupted without report (e.g. node.exe stopped by the antivirus) is run again.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File .\run-tests.ps1 [spec file names, e.g. editing filters]

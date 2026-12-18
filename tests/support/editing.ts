@@ -1,35 +1,5 @@
-import { APIRequestContext, BrowserContext, expect, Page } from '@playwright/test';
-import { fixEditUrl, OAPIF_URL, treeItem, DEMO } from './helpers';
-
-/**
- * Known GeoMapFish 2.10 bugs of the mapserv_proxy with OGC API - Features (tested strictly by Editing #189):
- * - the links of the QGIS Server responses point to /ogcapi/... instead of /mapserv_proxy/qgisserver/ogcapi/...
- * - the Allow header of the OPTIONS response is removed, GeoGirafe then doesn't allow to create or delete.
- * This workaround (with fixEditUrl, see Editing #188) allows testing the GeoGirafe editing itself.
- */
-export async function fixOapifProxy(context: BrowserContext) {
-  await fixEditUrl(context);
-  await context.route(/\/ogcapi\//, async (route) => {
-    const url = new URL(route.request().url());
-    if (!url.pathname.startsWith('/mapserv_proxy/')) {
-      url.pathname = url.pathname.replace(/^\/ogcapi\//, `/${OAPIF_URL}/`);
-    }
-    if (route.request().method() === 'OPTIONS') {
-      const response = await route.fetch({ url: url.toString() });
-      await route.fulfill({
-        response,
-        headers: { ...response.headers(), allow: 'GET, OPTIONS, POST, DELETE, PUT, PATCH' }
-      });
-      return;
-    }
-    await route.continue({ url: url.toString() });
-  });
-}
-
-export const WORKAROUND_ANNOTATION = {
-  type: 'workaround',
-  description: 'Edit URL, OAPIF links and Allow header of the proxy fixed, see Editing #188 and #189'
-};
+import { APIRequestContext, expect, Page } from '@playwright/test';
+import { OAPIF_URL, treeItem, DEMO } from './helpers';
 
 /** Geometry in WGS84 (the CRS of the OAPIF GeoJSON) from EPSG:2056 coordinates */
 export function point(c: [number, number]): OapifGeometry {
@@ -40,12 +10,6 @@ export function lineString(cs: [number, number][]): OapifGeometry {
 }
 export function polygon(cs: [number, number][]): OapifGeometry {
   return { type: 'Polygon', coordinates: [[...cs, cs[0]].map(lv95ToWgs84)] };
-}
-
-/** Ids of the features created by the tests, far from the ids of the demo data */
-let nextId = 900000 + Math.floor(Math.random() * 90000);
-export function newFeatureId() {
-  return nextId++;
 }
 
 /** Converts EPSG:2056 to WGS84 (approximation, good to a few meters), the CRS of the OAPIF GeoJSON */
@@ -71,12 +35,15 @@ export async function createFeature(
   geometry: OapifGeometry,
   properties: Record<string, unknown>
 ) {
-  const id = newFeatureId();
+  // The id is given by the database: the id field isn't published by every layer (HideFromWfs on demo02_edit_line)
   const response = await request.post(`${OAPIF_URL}/collections/${collection}/items`, {
     headers: { 'Content-Type': 'application/geo+json' },
-    data: { type: 'Feature', geometry, properties: { id, ...properties } }
+    data: { type: 'Feature', geometry, properties }
   });
   expect(response.status(), `Create a feature in ${collection}: ${await response.text()}`).toBe(201);
+  // Location: .../collections/<collection>/items/<id>
+  const id = Number(response.headers()['location']?.split('/').pop());
+  expect(id, `Id of the created feature (Location: ${response.headers()['location']})`).toBeGreaterThan(0);
   return id;
 }
 
@@ -122,13 +89,23 @@ export function editPanel(page: Page) {
   return page.locator('girafe-edit');
 }
 
-/** Opens the editing panel from the layertree edit button of demo_edit, then selects a collection */
-export async function startEditing(page: Page, collection: string) {
+/** Opens the editing panel from the layertree edit button of demo_edit (the group is expanded first) */
+export async function openEditPanel(page: Page) {
   await page.locator('girafe-tree-view-group button[tip="Expand / Collapse"]').first().click();
   await treeItem(page, DEMO.layer).hover();
   await page.locator('girafe-tree-view button[tip="Edit layer"]').first().click();
   await expect(editPanel(page).locator('#layer-selector')).toBeVisible();
+}
+
+/** Selects the collection to edit in the editing panel */
+export async function selectEditLayer(page: Page, collection: string) {
   await editPanel(page).locator('#layer-selector').selectOption(collection);
+}
+
+/** Opens the editing panel, then selects a collection */
+export async function startEditing(page: Page, collection: string) {
+  await openEditPanel(page);
+  await selectEditLayer(page, collection);
 }
 
 /** A field of the attribute form, by the name of the schema property */

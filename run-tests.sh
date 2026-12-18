@@ -2,8 +2,6 @@
 # Runs the Playwright tests one spec file (= one epic) after the other, and merges the reports (Linux version
 # of run-tests.ps1).
 #
-# - Before each file, the global setup restarts qgisserver: the connection leak of the GeoMapFish QGIS Server
-#   plugin exhausts its database pool after a few minutes of tests.
 # - A file whose run is interrupted without report (e.g. node stopped by the system) is run again.
 #
 # Usage: ./run-tests.sh [spec file names, e.g. editing filters]
