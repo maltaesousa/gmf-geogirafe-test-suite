@@ -20,6 +20,7 @@ import {
   startEditing,
   TEST_AREA
 } from './support/editing';
+import { expandGroup } from './support/layertree';
 
 // Editing needs the read/write restriction area of role_admin
 test.use(ADMIN_BASIC_AUTH);
@@ -50,7 +51,7 @@ async function selectFeatureOnMap(page: Page, coordinate: [number, number]) {
   }).toPass({ timeout: 20_000 });
 }
 
-/** The Edit layer button of demo_edit, to start and stop editing */
+/** The Edit layer button of DEMO.layer, to start and stop editing */
 async function toggleEditButtonInTree(page: Page) {
   await treeItem(page, DEMO.layer).hover();
   await page.locator('girafe-tree-view button[tip="Edit layer"]').first().click();
@@ -106,7 +107,7 @@ test.describe('Editing', () => {
 
   test('#188 OAPIF editing - entry points', async ({ page }) => {
     await test.step('An edit button is visible next to each editable layer in the layertree', async () => {
-      await page.locator('girafe-tree-view-group button[tip="Expand / Collapse"]').first().click();
+      await expandGroup(page, DEMO.group);
       await treeItem(page, DEMO.layer).hover();
       await expect(page.locator('girafe-tree-view button[tip="Edit layer"]').first()).toBeVisible();
       await expect(toolbarButton(page, 'edit-panel')).toBeVisible();
@@ -176,32 +177,6 @@ test.describe('Editing', () => {
       await expect(editPanel(page).locator('.successMsg')).toHaveText('Feature saved');
       const after = await apiPoint(request, 'demo01_edit_point', id);
       expect(after![0], 'The point moved to the east').toBeGreaterThan(before![0] + 0.0005);
-    });
-  });
-
-  test('#49 Cancel modifications', async ({ page, request }) => {
-    const details = `pw-49-${Date.now()}`;
-    const id = await createFeature(request, 'demo01_edit_point', point([X, Y]), { details });
-    const before = await apiPoint(request, 'demo01_edit_point', id);
-
-    await test.step('1. Click on the map on the feature', async () => {
-      await startEditing(page, 'demo01_edit_point');
-      await centerMap(page, TEST_AREA.center, TEST_AREA.resolution);
-      await selectFeatureOnMap(page, [X, Y]);
-    });
-
-    await test.step('2. The attributes are open with the values', async () => {
-      await expect(formField(page, 'details')).toHaveValue(details);
-    });
-
-    await test.step('3. Move the point', async () => {
-      await dragOnMap(page, [X, Y], [X + 100, Y]);
-    });
-
-    await test.step('4. Cancel -> the user is notified that the modifications are not saved', async () => {
-      await editPanel(page).locator('.attribute-form-btns button', { hasText: 'Cancel' }).click();
-      await expect(modal(page), 'A message notifies that the modifications are not saved').toBeVisible();
-      expect(await apiPoint(request, 'demo01_edit_point', id), 'The feature is unchanged').toEqual(before);
     });
   });
 

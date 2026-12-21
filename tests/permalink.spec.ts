@@ -27,10 +27,10 @@ async function expectSelectionWindowWith(page: Page, text: string) {
   await expect(page.locator('girafe-selection-window').getByText(text, { exact: true }).first()).toBeVisible();
 }
 
-/** Activates demo_edit (not checked by default), to share a state different from the default one */
+/** Activates the demo point layer (not checked by default), to share a state different from the default one */
 async function activateDemoLayer(page: Page) {
-  await page.locator('girafe-tree-view-group button[tip="Expand / Collapse"]').first().click();
-  await page.locator(`girafe-tree-view span[i18n="${DEMO.layer}"]`).first().click();
+  await expandGroup(page, DEMO.group);
+  await activateLayer(page, DEMO.layer);
   await expect.poll(async () => (await layerStates(page))[`${DEMO.theme}/${DEMO.group}/${DEMO.layer}`]).toBe('on');
 }
 
@@ -50,12 +50,13 @@ test.describe('Permalink', () => {
   });
 
   test.describe('#129', () => {
-    test.use({ startPath: `?wfs_layer=${DEMO.layer}&wfs_code=ABC,XYZ` });
+    // XYZ: no feature has these details
+    test.use({ startPath: `?wfs_layer=${DEMO.layer}&wfs_details=${encodeURIComponent(`${DEMO.seedPointDetails},XYZ`)}` });
     test('#129 Permalink with several values of an attribute (comma separated)', async ({ page }) => {
       await test.step('The features having one of the values are visible in the result panel', async () => {
         await expect.poll(async () => (await selectedFeatures(page)).map((f) => f.details)).toContain(DEMO.seedPointDetails);
         for (const feature of await selectedFeatures(page)) {
-          expect(['ABC', 'XYZ']).toContain(feature.code);
+          expect([DEMO.seedPointDetails, 'XYZ']).toContain(feature.details);
         }
         await expectSelectionWindowWith(page, DEMO.seedPointDetails);
       });
@@ -66,12 +67,14 @@ test.describe('Permalink', () => {
   });
 
   test.describe('#130', () => {
-    test.use({ startPath: `?map_zoom=7&wfs_layer=${DEMO.layer}&wfs_code=ABC&wfs_state=OPEN&wfs_status=PUBLISHED` });
+    test.use({
+      startPath: `?map_zoom=7&wfs_layer=${DEMO.layer}&wfs_details=${encodeURIComponent(DEMO.seedPointDetails)}&wfs_state=${DEMO.seedPointState}`
+    });
     test('#130 Permalink selecting features with several attributes', async ({ page }) => {
       await test.step('The features matching all the attributes are visible in the result panel', async () => {
         await expect.poll(async () => (await selectedFeatures(page)).map((f) => f.details)).toContain(DEMO.seedPointDetails);
         for (const feature of await selectedFeatures(page)) {
-          expect(feature).toMatchObject({ code: 'ABC', state: 'OPEN', status: 'PUBLISHED' });
+          expect(feature).toMatchObject({ details: DEMO.seedPointDetails, state: DEMO.seedPointState });
         }
         await expectSelectionWindowWith(page, DEMO.seedPointDetails);
       });
@@ -129,7 +132,7 @@ test.describe('Permalink', () => {
     test('#135 Permalink with secured layers displays the login panel', async ({ page, browser }) => {
       let link = '';
       await test.step('Logged in, activate the secured layer and copy the long link', async () => {
-        await expandGroup(page, DEMO.group);
+        await expandGroup(page, DEMO.mixedGroup);
         await activateLayer(page, DEMO.privateLayer);
         link = await longShareLink(page);
       });

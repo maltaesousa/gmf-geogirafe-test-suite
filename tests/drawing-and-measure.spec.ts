@@ -30,6 +30,7 @@ import {
   toggleFeatureInList
 } from './support/drawing';
 import { dropFileOnViewport, geojsonFile } from './support/external-data';
+import { expandGroup } from './support/layertree';
 
 const CENTER = DEMO.seedPoint;
 /** Resolution of 2 m/px: the map shows about 1.8 x 1.6 km around the center */
@@ -78,7 +79,7 @@ test.describe('Drawing and measure', () => {
     test(`#37 Draw a feature (${shapeName})`, async ({ page }) => {
       const queries: string[] = [];
       await test.step('Activate the demo layer, to be able to detect a query', async () => {
-        await page.locator('girafe-tree-view-group button[tip="Expand / Collapse"]').first().click();
+        await expandGroup(page, DEMO.group);
         await treeItem(page, DEMO.layer).click();
         page.on('request', (request) => {
           if (request.method() === 'POST' && request.url().includes('mapserv_proxy')) {
@@ -644,7 +645,7 @@ test.describe('Drawing and measure', () => {
 test.describe('Drawing and measure', () => {
   test.describe('#45 Snapping to snappable layers while drawing', () => {
     test.beforeEach(async ({ context }) => {
-      test.info().annotations.push({ type: 'configuration', description: 'snappingConfig metadata added to demo_edit' });
+      test.info().annotations.push({ type: 'configuration', description: `snappingConfig metadata added to ${DEMO.layer}` });
       await patchThemes(context, (themes) => {
         for (const layer of findTreeItems(themes, DEMO.layer)) {
           layer.metadata = { ...layer.metadata, snappingConfig: { tolerance: 20, vertex: true, edge: true } };
@@ -655,7 +656,7 @@ test.describe('Drawing and measure', () => {
     test('#45 Snapping to snappable layers while drawing', async ({ page }) => {
       await centerMap(page, CENTER, RESOLUTION);
       await test.step('Activate the snappable demo layer and its snapping', async () => {
-        await page.locator('girafe-tree-view-group button[tip="Expand / Collapse"]').first().click();
+        await expandGroup(page, DEMO.group);
         await treeItem(page, DEMO.layer).click();
         const snapButton = page.locator('girafe-tree-view button[tip="Snap to layer features"]:not(.hidden)').first();
         await expect(snapButton).toHaveCount(1);

@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 // app.localhost is resolved by the browsers but not by Node on Windows
-import './tests/support/localhost-dns';
+import { BROWSER_ARGS } from './tests/support/localhost-dns';
 
 // URL of the geoportal installed by install.ps1
 export const baseURL = process.env.GMF_URL ?? 'https://app.localhost:5757/';
@@ -27,8 +27,7 @@ export default defineConfig({
     // The requests of a service worker are not routed by Playwright (patchConfig, patchThemes, loggedIn).
     // The GeoGirafe login needs it: use { serviceWorkers: 'allow' } in these tests.
     serviceWorkers: 'block',
-    // ignoreHTTPSErrors doesn't apply to the service worker script
-    launchOptions: { args: ['--ignore-certificate-errors'] }
+    launchOptions: { args: BROWSER_ARGS }
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1600, height: 900 } } }]
 });

@@ -4,12 +4,13 @@ import { DEMO, centerMap, openPanel, patchConfig, treeItem } from './support/hel
 import { drawShape, openDrawingPanel, pickColor, selectDrawingTool } from './support/drawing';
 import { GEOADMIN_WMS, dropFileOnViewport, kmlFile } from './support/external-data';
 import { ADMIN_AUTH } from './support/print';
+import { expandGroup } from './support/layertree';
 
 const CENTER = DEMO.seedPoint;
 const at = (dx: number, dy: number): [number, number] => [CENTER[0] + dx, CENTER[1] + dy];
 
-async function expandDemoGroup(page: Page) {
-  await page.locator('girafe-tree-view-group button[tip="Expand / Collapse"]').first().click();
+async function expandDemoGroup(page: Page, group = DEMO.group) {
+  await expandGroup(page, group);
 }
 
 async function activateLayer(page: Page, name: string) {
@@ -247,28 +248,26 @@ test.describe('Print', () => {
   });
 
   test.describe('#150 Print with filters', () => {
-    // demo_private has one layer (the filter needs identical attributes), it's only visible when logged in
-    test.use(ADMIN_AUTH);
-
     test('#150 Print with filters', async ({ page }) => {
       await test.step('1. Use a filter on a layer', async () => {
+        // Only this layer of the group is active (the filter of a group needs identical attributes)
         await expandDemoGroup(page);
-        await activateLayer(page, DEMO.privateLayer);
-        await treeItem(page, DEMO.privateLayer).hover();
+        await activateLayer(page, DEMO.parentLayer);
+        await treeItem(page, DEMO.parentLayer).hover();
         await page.locator('girafe-tree-view button[tip="Filter layer"]:visible').first().click();
         // The query builder is displayed in a tooltip
         await page.getByRole('combobox', { name: 'Attribute' }).selectOption('parent_name');
         await page.getByRole('combobox', { name: 'Operator' }).selectOption({ index: 1 });
-        await page.locator('#val:visible').first().fill('Parent 1');
+        await page.locator('#val:visible').first().fill(DEMO.parentName);
         await page.locator('button[tip="Apply filter"]:visible').first().click();
       });
 
       await test.step('2. Print the map: the filter is sent to the print', async () => {
         await openPrintPanel(page);
         const spec = await print(page);
-        const wms = layersOfType(spec, 'wms').find((l) => l.layers.includes('demo06_edit_parent'));
+        const wms = layersOfType(spec, 'wms').find((l) => l.layers.includes(DEMO.parentLayer));
         expect(wms, 'filtered layer printed').toBeTruthy();
-        expect(wms.customParams.FILTER).toContain('Parent 1');
+        expect(wms.customParams.FILTER).toContain(DEMO.parentName);
         const file = await downloadLastPrint(page);
         expect(file.body.subarray(0, 5).toString()).toBe('%PDF-');
       });
@@ -305,7 +304,7 @@ test.describe('Print', () => {
 
     test('#242 Print restricted layers', async ({ page }) => {
       await test.step('1. Log in and activate a restricted layer', async () => {
-        await expandDemoGroup(page);
+        await expandDemoGroup(page, DEMO.mixedGroup);
         await activateLayer(page, DEMO.privateLayer);
       });
 
@@ -328,7 +327,7 @@ test.describe('Print', () => {
       await test.step('1. Activate several layers of the same group and OGC server', async () => {
         await expandDemoGroup(page);
         await activateLayer(page, DEMO.layer);
-        await activateLayer(page, DEMO.privateLayer);
+        await activateLayer(page, DEMO.layers[1]);
       });
 
       await test.step('2. Print: the layers are printed as one group', async () => {
@@ -336,7 +335,7 @@ test.describe('Print', () => {
         const spec = await print(page);
         const wms = layersOfType(spec, 'wms').filter((l) => l.baseURL.includes('mapserv_proxy'));
         expect(wms, 'one WMS layer for the group').toHaveLength(1);
-        expect(wms[0].layers).toEqual(expect.arrayContaining(['demo01_edit_point', 'demo06_edit_parent']));
+        expect(wms[0].layers).toEqual(expect.arrayContaining([DEMO.layer, DEMO.layers[1]]));
       });
     });
   });

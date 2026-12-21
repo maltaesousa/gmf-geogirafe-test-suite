@@ -2,6 +2,7 @@ import { BrowserContext, Page } from '@playwright/test';
 import { test, expect } from './support/fixtures';
 import { centerMap, DEMO, getView, openPanel, patchConfig, treeItem } from './support/helpers';
 import { boundingBox, openApp } from './support/ui';
+import { expandGroup } from './support/layertree';
 
 // Cesium needs time to load
 test.setTimeout(120_000);
@@ -168,7 +169,7 @@ test.describe('3D', () => {
           wmsRequests.push(request.url());
         }
       });
-      await page.locator('girafe-tree-view-group button[tip="Expand / Collapse"]').first().click();
+      await expandGroup(page, DEMO.group);
       await treeItem(page, DEMO.layer).click();
       await expect.poll(() => cesiumWmsLayers(page)).toEqual([expect.stringContaining('demo01_edit_point')]);
       // GetMap requests of the 3D map (in EPSG:4326 or EPSG:3857, the 2D map is in EPSG:2056)

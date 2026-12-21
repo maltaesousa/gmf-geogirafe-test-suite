@@ -1,26 +1,14 @@
 import { APIRequestContext, BrowserContext, expect, Page } from '@playwright/test';
 import { baseURL } from '../../playwright.config';
-import { centerMap, clickOnMap, DEMO, mapCoordinateToPagePixel, patchConfig, treeItem } from './helpers';
+import { activateDemoLayers } from './demo';
+import { centerMap, clickOnMap, DEMO, mapCoordinateToPagePixel, patchConfig } from './helpers';
 
-/** Activates the demo_edit layer (not active at startup for anonymous users) */
-export async function activateDemoLayer(page: Page) {
-  await page.locator('girafe-tree-view-group button[tip="Expand / Collapse"]').first().click();
-  await treeItem(page, DEMO.layer).click();
-  await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const layers: any[] = [];
-        const walk = (items: any[]) => {
-          for (const item of items ?? []) {
-            layers.push(item);
-            walk(item.children);
-          }
-        };
-        walk(Object.values((document as any).geogirafe.state.layers.layersList));
-        return layers.find((l) => l.name === 'demo_edit')?.activeState;
-      })
-    )
-    .toBe('on');
+/**
+ * Activates the demo layers (not active at startup for anonymous users) without the demo data overlapping the
+ * test fixtures, see activateDemoLayers
+ */
+export async function activateDemoLayer(page: Page, overlapping?: string[]) {
+  await activateDemoLayers(page, overlapping);
 }
 
 export type SelectedFeature = { id: string; properties: Record<string, unknown> };
@@ -34,21 +22,25 @@ export async function selectedFeatures(page: Page): Promise<SelectedFeature[]> {
   );
 }
 
-/** Query by a click on the map, retried until the selection has the expected number of features */
+/**
+ * Query by a click on the map, retried until the selection has the expected number of features.
+ * Each click waits for its own result: a new click while a query is running gives a second result later, which
+ * resets the result window.
+ */
 export async function queryAt(page: Page, coordinate: [number, number], resolution = 2, expectedCount?: number) {
   await centerMap(page, coordinate, resolution);
   await expect(async () => {
     await clickOnMap(page, coordinate);
-    const features = await selectedFeatures(page);
+    const count = expect.poll(async () => (await selectedFeatures(page)).length, { timeout: 8_000 });
     if (expectedCount === undefined) {
-      expect(features.length).toBeGreaterThan(0);
+      await count.toBeGreaterThan(0);
     } else {
-      expect(features.length).toBe(expectedCount);
+      await count.toBe(expectedCount);
     }
-  }).toPass({ timeout: 30_000, intervals: [2000, 3000, 5000] });
+  }).toPass({ timeout: 30_000 });
 }
 
-/** The seed point is inside the parent polygon: a query there gives 2 features of 2 layers */
+/** The seed point is inside the parent polygon: a query there gives 2 features of 2 layers (the point and its parent) */
 export async function querySeedPoint(page: Page) {
   await queryAt(page, DEMO.seedPoint, 2, 2);
 }

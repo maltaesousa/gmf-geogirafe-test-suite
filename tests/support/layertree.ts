@@ -1,12 +1,13 @@
 import { BrowserContext, expect, Locator, Page, test } from '@playwright/test';
 import { ADMIN } from './fixtures';
+import { BROWSER_ARGS } from './localhost-dns';
 
 /**
  * The service worker of GeoGirafe (needed by the authentication) can't be registered with the self-signed
  * certificate of the development HAProxy: ignoreHTTPSErrors doesn't apply to the service worker script.
  * Use with test.use(IGNORE_CERTIFICATE_ERRORS).
  */
-export const IGNORE_CERTIFICATE_ERRORS = { launchOptions: { args: ['--ignore-certificate-errors'] } };
+export const IGNORE_CERTIFICATE_ERRORS = { launchOptions: { args: BROWSER_ARGS } };
 
 /** The tree element (theme, group or layer) with the given name */
 export function treeElement(page: Page, name: string): Locator {
@@ -28,15 +29,20 @@ export async function clickTreeButton(page: Page, name: string, tip: string) {
 }
 
 export async function expandGroup(page: Page, name: string) {
-  const expanded = await page.evaluate(
-    (n) => (document as any).geogirafe.state.layers.layersList.flatMap(function flat(l: any): any[] {
-      return [l, ...(l.children ?? []).flatMap(flat)];
-    }).find((l: any) => l.name === n)?.isExpanded,
-    name
-  );
-  if (!expanded) {
-    await treeButton(page, name, 'Expand / Collapse').click();
-  }
+  const expanded = () =>
+    page.evaluate(
+      (n) => (document as any).geogirafe.state.layers.layersList.flatMap(function flat(l: any): any[] {
+        return [l, ...(l.children ?? []).flatMap(flat)];
+      }).find((l: any) => l.name === n)?.isExpanded,
+      name
+    );
+  // Retried: a click while the layer tree is reloaded (e.g. after a login) is lost
+  await expect(async () => {
+    if (!(await expanded())) {
+      await treeButton(page, name, 'Expand / Collapse').click();
+    }
+    await expect.poll(expanded, { timeout: 2_000 }).toBe(true);
+  }).toPass({ timeout: 15_000 });
 }
 
 /** A layer, group or theme of the state */
@@ -98,11 +104,6 @@ export async function wmsLayersOnMap(page: Page): Promise<{ layers: string; opac
   });
 }
 
-/** The WMS layer names (layer_wms.layer) of the demo layers */
-export const WMS_NAMES = {
-  demo_edit: 'demo01_edit_point',
-  demo_private: 'demo06_edit_parent'
-};
 
 /** Activates a layer of the tree if it is not active */
 export async function activateLayer(page: Page, name: string) {

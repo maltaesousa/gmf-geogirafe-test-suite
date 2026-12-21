@@ -18,13 +18,12 @@ import {
   treeButton,
   treeElement,
   treeNames,
-  wmsLayersOnMap,
-  WMS_NAMES
+  wmsLayersOnMap
 } from './support/layertree';
 
 /** Resolution of the map where the demo layers are drawn with details */
 const DETAIL_RESOLUTION = 1;
-/** Max resolution set on demo_edit to test the out of resolution behaviors, the start resolution is ~11 */
+/** Max resolution set on DEMO.layer to test the out of resolution behaviors, the start resolution is ~11 */
 const MAX_RESOLUTION = 2;
 
 /** Expands the legend of a layer if it is not expanded (activating a layer can expand its legend) */
@@ -85,13 +84,13 @@ test.describe('Layertree', () => {
     await patchThemes(context, (themes) =>
       setMetadata(themes, DEMO.layer, { iconUrl: `${baseURL}static-frontend/favicon.ico` }, findTreeItems)
     );
-    annotateSimulation('iconUrl metadata added on demo_edit');
+    annotateSimulation(`iconUrl metadata added on ${DEMO.layer}`);
     await reloadApp(page);
     await expandGroup(page, DEMO.group);
 
     await test.step('Select the layer: it appears on the map', async () => {
       await activateLayer(page, DEMO.layer);
-      await expect.poll(async () => (await wmsLayersOnMap(page)).some((l) => l.layers.includes(WMS_NAMES.demo_edit))).toBe(true);
+      await expect.poll(async () => (await wmsLayersOnMap(page)).some((l) => l.layers.includes(DEMO.layer))).toBe(true);
     });
 
     await test.step('There is a layer icon when the layer is active', async () => {
@@ -100,7 +99,7 @@ test.describe('Layertree', () => {
 
     await test.step('Deselect the layer: it disappears and its name is grayed out', async () => {
       await deactivateLayer(page, DEMO.layer);
-      await expect.poll(async () => (await wmsLayersOnMap(page)).some((l) => l.layers.includes(WMS_NAMES.demo_edit))).toBe(false);
+      await expect.poll(async () => (await wmsLayersOnMap(page)).some((l) => l.layers.includes(DEMO.layer))).toBe(false);
       await expect(treeElement(page, DEMO.layer).locator(':scope > #container > header .label-container > button:not([tip])')).toHaveClass(/gg-opacity/);
     });
   });
@@ -111,7 +110,7 @@ test.describe('Layertree', () => {
         item.maxResolutionHint = MAX_RESOLUTION;
       }
     });
-    annotateSimulation(`maxResolutionHint ${MAX_RESOLUTION} on demo_edit`);
+    annotateSimulation(`maxResolutionHint ${MAX_RESOLUTION} on ${DEMO.layer}`);
     await reloadApp(page);
     await expandGroup(page, DEMO.group);
     await activateLayer(page, DEMO.layer);
@@ -136,7 +135,7 @@ test.describe('Layertree', () => {
           item.maxResolutionHint = MAX_RESOLUTION;
         }
       });
-      annotateSimulation(`legend metadata and maxResolutionHint ${MAX_RESOLUTION} on demo_edit`);
+      annotateSimulation(`legend metadata and maxResolutionHint ${MAX_RESOLUTION} on ${DEMO.layer}`);
     });
     test.beforeEach(async ({ page }) => {
       await reloadApp(page);
@@ -278,7 +277,7 @@ test.describe('Layertree', () => {
       await treeElement(page, DEMO.layer).locator('[data-tippy-root] input.gg-range').fill('10');
       expect(await layerState(page, DEMO.layer, 'opacity')).toBe(0.5);
       await expect
-        .poll(async () => (await wmsLayersOnMap(page)).find((l) => l.layers.includes(WMS_NAMES.demo_edit))?.opacity)
+        .poll(async () => (await wmsLayersOnMap(page)).find((l) => l.layers.includes(DEMO.layer))?.opacity)
         .toBe(0.5);
     });
   });
@@ -287,7 +286,7 @@ test.describe('Layertree', () => {
     await patchThemes(context, (themes) =>
       setMetadata(themes, DEMO.layer, { legend: true, isLegendExpanded: true, isChecked: true }, findTreeItems)
     );
-    annotateSimulation('legend, isLegendExpanded and isChecked metadata on demo_edit');
+    annotateSimulation(`legend, isLegendExpanded and isChecked metadata on ${DEMO.layer}`);
     await reloadApp(page);
     await centerMap(page, DEMO.seedPoint, DETAIL_RESOLUTION);
 
@@ -398,7 +397,7 @@ test.describe('Layertree', () => {
 
   test('#109 Pre-defined opacity on a group is dispatched to the children', async ({ page, context }) => {
     await patchThemes(context, (themes) => setMetadata(themes, DEMO.group, { opacity: 0.5 }, findTreeItems));
-    annotateSimulation('opacity metadata 0.5 on demo_group');
+    annotateSimulation(`opacity metadata 0.5 on ${DEMO.group}`);
     await reloadApp(page);
     await treeElement(page, DEMO.group).locator(':scope > #container > header button[tip="Activate / Deactivate"]').first().click();
     await expect.poll(() => layerState(page, DEMO.group, 'activeState')).toBe('on');
@@ -420,7 +419,7 @@ test.describe('Layertree', () => {
     const title = 'Layer metadata';
     await patchThemes(context, (themes) => setMetadata(themes, DEMO.layer, { metadataUrl: 'https://example.com/' }, findTreeItems));
     await patchConfig(context, (config) => (config.infoWindow = { ...(config.infoWindow ?? {}), defaultMetadataTitle: title }));
-    annotateSimulation('metadataUrl metadata on demo_edit, infoWindow.defaultMetadataTitle in the configuration');
+    annotateSimulation(`metadataUrl metadata on ${DEMO.layer}, infoWindow.defaultMetadataTitle in the configuration`);
     await reloadApp(page);
     await expandGroup(page, DEMO.group);
 
@@ -437,7 +436,7 @@ test.describe('Layertree', () => {
 
   test('#115 Toggle all legends and expand / collapse all', async ({ page, context }) => {
     await patchThemes(context, (themes) => setMetadata(themes, DEMO.layer, { legend: true }, findTreeItems));
-    annotateSimulation('legend metadata on demo_edit');
+    annotateSimulation(`legend metadata on ${DEMO.layer}`);
     await reloadApp(page);
     await centerMap(page, DEMO.seedPoint, DETAIL_RESOLUTION);
 
@@ -553,6 +552,8 @@ test.describe('Layertree', () => {
 });
 
 test.describe('Layertree (logged in)', () => {
+  // A second layer of the (non-mixed) group of DEMO.layer, the layer names are the WMS layer names
+  const LINE = DEMO.layers[1];
   test.use({ loggedIn: true });
   test.beforeEach(async ({ context, page }) => {
     await basicAuthInBrowser(context, baseURL);
@@ -560,17 +561,19 @@ test.describe('Layertree (logged in)', () => {
   });
 
   test('#97 Restricted layers have a locker icon', async ({ page }) => {
-    await expandGroup(page, DEMO.group);
+    await expandGroup(page, DEMO.mixedGroup);
     await expect(
       treeElement(page, DEMO.privateLayer).locator(':scope > #container > header img[alt="Protected layer"]')
     ).toBeVisible();
-    await expect(treeElement(page, DEMO.layer).locator(':scope > #container > header img[alt="Protected layer"]')).toBeHidden();
+    await expect(
+      treeElement(page, DEMO.mapserverLayer).locator(':scope > #container > header img[alt="Protected layer"]')
+    ).toBeHidden();
   });
 
   test('#102 WMS mixed: one request for the layers of a group', async ({ page }) => {
     await expandGroup(page, DEMO.group);
     await activateLayer(page, DEMO.layer);
-    await activateLayer(page, DEMO.privateLayer);
+    await activateLayer(page, LINE);
 
     await test.step('Zoom in: only one WMS request is sent for the activated layers', async () => {
       const getMaps: string[] = [];
@@ -582,29 +585,29 @@ test.describe('Layertree (logged in)', () => {
       await centerMap(page, DEMO.seedPoint, DETAIL_RESOLUTION);
       await expect.poll(() => getMaps.length).toBeGreaterThan(0);
       expect(getMaps).toHaveLength(1);
-      expect(getMaps[0]).toContain(WMS_NAMES.demo_edit);
-      expect(getMaps[0]).toContain(WMS_NAMES.demo_private);
+      expect(getMaps[0]).toContain(DEMO.layer);
+      expect(getMaps[0]).toContain(LINE);
     });
   });
 
   test('#103 Reordering the layers', async ({ page }) => {
     await expandGroup(page, DEMO.group);
     await activateLayer(page, DEMO.layer);
-    await activateLayer(page, DEMO.privateLayer);
-    const privateIsAbove = async () =>
-      (await layerState<number>(page, DEMO.privateLayer, 'order')) < (await layerState<number>(page, DEMO.layer, 'order'));
-    const initiallyAbove = await privateIsAbove();
+    await activateLayer(page, LINE);
+    const lineIsAbove = async () =>
+      (await layerState<number>(page, LINE, 'order')) < (await layerState<number>(page, DEMO.layer, 'order'));
+    const initiallyAbove = await lineIsAbove();
     const wmsLayers = async () => (await wmsLayersOnMap(page)).map((l) => l.layers).join('|');
     const before = await wmsLayers();
 
     await test.step('Change the order with the drag button: the drawing follows the layertree order', async () => {
       test.info().annotations.push({ type: 'adapted', description: 'HTML5 drag and drop simulated with dragstart / dragenter / dragend events' });
       const dataTransfer = await page.evaluateHandle(() => new DataTransfer());
-      await treeElement(page, DEMO.privateLayer).locator(':scope > #container > header').hover();
-      await treeButton(page, DEMO.privateLayer, 'Move').dispatchEvent('dragstart', { dataTransfer });
+      await treeElement(page, LINE).locator(':scope > #container > header').hover();
+      await treeButton(page, LINE, 'Move').dispatchEvent('dragstart', { dataTransfer });
       await treeElement(page, DEMO.layer).dispatchEvent('dragenter', { dataTransfer });
-      await treeButton(page, DEMO.privateLayer, 'Move').dispatchEvent('dragend', { dataTransfer });
-      await expect.poll(privateIsAbove).toBe(!initiallyAbove);
+      await treeButton(page, LINE, 'Move').dispatchEvent('dragend', { dataTransfer });
+      await expect.poll(lineIsAbove).toBe(!initiallyAbove);
       await expect.poll(wmsLayers).not.toBe(before);
     });
 
@@ -617,31 +620,38 @@ test.describe('Layertree (logged in)', () => {
   test('#114 Grouped WMS options: opacity of one layer', async ({ page }) => {
     await expandGroup(page, DEMO.group);
     await activateLayer(page, DEMO.layer);
-    await activateLayer(page, DEMO.privateLayer);
+    await activateLayer(page, LINE);
 
     await test.step('Change the opacity of one layer: the other layer keeps its opacity', async () => {
       await clickTreeButton(page, DEMO.layer, 'Control opacity');
       await treeElement(page, DEMO.layer).locator('[data-tippy-root] input.gg-range').fill('10');
       expect(await layerState(page, DEMO.layer, 'opacity')).toBe(0.5);
-      expect(await layerState(page, DEMO.privateLayer, 'opacity')).toBe(1);
+      expect(await layerState(page, LINE, 'opacity')).toBe(1);
       await expect
-        .poll(async () => (await wmsLayersOnMap(page)).find((l) => l.layers.includes(WMS_NAMES.demo_edit))?.opacity)
+        .poll(async () => (await wmsLayersOnMap(page)).find((l) => l.layers.includes(DEMO.layer))?.opacity)
         .toBe(0.5);
       await expect
-        .poll(async () => (await wmsLayersOnMap(page)).find((l) => l.layers === WMS_NAMES.demo_private)?.opacity)
+        .poll(async () => (await wmsLayersOnMap(page)).find((l) => l.layers === LINE)?.opacity)
         .toBe(1);
     });
   });
 
   test('#238 Remove empty groups', async ({ page }) => {
-    await expandGroup(page, DEMO.group);
+    await expandGroup(page, DEMO.mixedGroup);
 
-    await test.step('Remove all the layers of a group one by one: the group and its parent are removed', async () => {
-      await clickTreeButton(page, DEMO.layer, 'Remove layer');
-      await expect(treeElement(page, DEMO.group)).toBeVisible();
+    await test.step('Remove all the layers of a group one by one: the group is removed', async () => {
       await clickTreeButton(page, DEMO.mapserverLayer, 'Remove layer');
-      await expect(treeElement(page, DEMO.group)).toBeVisible();
+      await expect(treeElement(page, DEMO.mixedGroup)).toBeVisible();
       await clickTreeButton(page, DEMO.privateLayer, 'Remove layer');
+      await expect(treeElement(page, DEMO.mixedGroup)).toHaveCount(0);
+      await expect(treeElement(page, DEMO.theme)).toBeVisible();
+    });
+
+    await test.step('Remove all the layers of the last group: the group and its parent theme are removed', async () => {
+      await expandGroup(page, DEMO.group);
+      for (const layer of DEMO.layers) {
+        await clickTreeButton(page, layer, 'Remove layer');
+      }
       await expect(treeElement(page, DEMO.group)).toHaveCount(0);
       await expect(treeElement(page, DEMO.theme)).toHaveCount(0);
     });

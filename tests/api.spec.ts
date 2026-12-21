@@ -3,6 +3,7 @@ import { test, expect } from './support/fixtures';
 import { baseURL } from '../playwright.config';
 import { DEMO } from './support/helpers';
 import { collectErrors } from './support/ui';
+import { BROWSER_ARGS } from './support/localhost-dns';
 
 const APP = new URL(baseURL).origin;
 const OTHER_DOMAIN = 'https://other-site.localhost';
@@ -79,7 +80,7 @@ const apiShadow = (page: Page) => page.locator('geogirafe-map');
 test.use({
   launchOptions: {
     args: [
-      '--ignore-certificate-errors',
+      ...BROWSER_ARGS,
       '--disable-features=LocalNetworkAccessChecks,PrivateNetworkAccessSendPreflights,PrivateNetworkAccessRespectPreflightResults,BlockInsecurePrivateNetworkRequests'
     ]
   }
@@ -261,8 +262,8 @@ test.describe('API', () => {
     await test.step('Search bar', async () => {
       const search = shadow.locator('girafe-search input').first();
       await expect(search).toBeVisible();
-      await search.fill('Seed');
-      await expect(shadow.locator('girafe-search').getByText('Seed feature').first()).toBeVisible({ timeout: 15_000 });
+      await search.fill(DEMO.seedPointDetails);
+      await expect(shadow.locator('girafe-search').getByText(DEMO.seedPointDetails).first()).toBeVisible({ timeout: 15_000 });
       await search.fill('');
     });
 

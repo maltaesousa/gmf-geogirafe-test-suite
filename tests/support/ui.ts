@@ -1,15 +1,15 @@
 import { BrowserContext, expect, Locator, Page } from '@playwright/test';
 import { baseURL } from '../../playwright.config';
-import { centerMap, clickOnMap, DEMO, openPanel, treeItem, waitForMapRendered } from './helpers';
+import { activateDemoLayers } from './demo';
+import { centerMap, clickOnMap, DEMO, openPanel, waitForMapRendered } from './helpers';
 
-/** Expands the demo group and activates the layer demo_edit (no layer is active by default when logged out) */
+/** Activates the demo layers without the demo data overlapping the test fixtures (no layer is active by default when logged out) */
 export async function activateDemoLayer(page: Page) {
-  await page.locator('girafe-tree-view-group button[tip="Expand / Collapse"]').first().click();
-  await treeItem(page, DEMO.layer).click();
+  await activateDemoLayers(page);
   await waitForMapRendered(page, 15_000);
 }
 
-/** Queries the seed point of demo_edit (layer activated first), the results are displayed in the selection component */
+/** Queries the seed point (demo layers activated first), the results are displayed in the selection component */
 export async function querySeedPoint(page: Page) {
   await activateDemoLayer(page);
   await centerMap(page, DEMO.seedPoint, 2);

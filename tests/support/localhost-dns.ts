@@ -8,19 +8,26 @@ import dns from 'node:dns';
  *
  * Imported by playwright.config.ts, which is loaded by the runner and by each worker.
  */
+/**
+ * Arguments of the browser, for every test.use({ launchOptions }) that replaces the ones of playwright.config.ts
+ */
+export const BROWSER_ARGS = [
+  // ignoreHTTPSErrors doesn't apply to the service worker script
+  '--ignore-certificate-errors',
+  // Chrome tries ::1 first for *.localhost, the IPv6 port forwarding of Docker Desktop can hang
+  // (the connection is accepted but never answered): use IPv4, like Node (see loopback below)
+  '--host-resolver-rules=MAP *.localhost 127.0.0.1'
+];
+
 const isLocalhostSubdomain = (hostname: unknown) =>
   typeof hostname === 'string' && /\.localhost\.?$/i.test(hostname);
 
-function loopback(options: unknown): dns.LookupAddress[] {
-  const family = typeof options === 'number' ? options : (options as dns.LookupOptions | undefined)?.family;
-  const addresses: dns.LookupAddress[] = [];
-  if (family !== 6 && family !== 'IPv6') {
-    addresses.push({ address: '127.0.0.1', family: 4 });
-  }
-  if (family !== 4 && family !== 'IPv4') {
-    addresses.push({ address: '::1', family: 6 });
-  }
-  return addresses;
+/**
+ * IPv4 only, even when IPv6 is asked: the IPv6 port forwarding of Docker Desktop can hang (the connection
+ * is accepted but never answered), the browser does the same (--host-resolver-rules in playwright.config.ts).
+ */
+function loopback(_options: unknown): dns.LookupAddress[] {
+  return [{ address: '127.0.0.1', family: 4 }];
 }
 
 const wantsAll = (options: unknown) => typeof options === 'object' && options !== null && !!(options as any).all;

@@ -1,30 +1,28 @@
 import { BrowserContext, expect, Locator, Page, test } from '@playwright/test';
-import { clickOnMap, DEMO, findTreeItems, patchConfig, patchThemes, treeItem } from './helpers';
+import { activateDemoLayers } from './demo';
+import { clickOnMap, DEMO, findTreeItems, patchConfig, patchThemes } from './helpers';
 
 export const POINT_LAYER = 'demo01_edit_point';
 export const STATE_VALUES = ['CLOSED', 'OPEN', 'UNKNOWN'];
 
 /**
- * The advanced filter only proposes the attributes common to all the WFS layers of a WMS layer, demo_edit groups
- * 6 tables, only the geometry is common. Simulate a demo_edit layer with only the points (GeoMapFish admin
- * configuration), optionally with the enumerated attribute 'state' and an alias on 'details'.
+ * Simulates the GeoMapFish admin configuration of the point layer (DEMO.layer): the enumerated attribute 'state'
+ * and an alias on 'details'.
  */
-export async function simulatePointLayer(
+export async function simulateFilterConfiguration(
   context: BrowserContext,
   options: { enumeratedState?: boolean; detailsAlias?: string } = {}
 ) {
   test.info().annotations.push({
     type: 'simulated configuration',
     description:
-      `GeoMapFish layer ${DEMO.layer} with only ${POINT_LAYER}` +
+      `GeoMapFish layer ${DEMO.layer}` +
       (options.enumeratedState ? ', metadata enumeratedAttributes=state' : '') +
       (options.detailsAlias ? `, alias "${options.detailsAlias}" of details` : '')
   });
   await patchThemes(context, (themes) => {
-    for (const layer of findTreeItems(themes, DEMO.layer)) {
-      layer.layers = POINT_LAYER;
-      layer.childLayers = layer.childLayers.filter((child: any) => child.name === POINT_LAYER);
-      if (options.enumeratedState) {
+    if (options.enumeratedState) {
+      for (const layer of findTreeItems(themes, DEMO.layer)) {
         layer.metadata.enumeratedAttributes = ['state'];
       }
     }
@@ -50,10 +48,9 @@ export async function simulatePointLayer(
   }
 }
 
-/** Activates demo_edit in the layer tree (it's not checked by default) */
+/** Activates the demo layers without the demo data overlapping the test fixtures (no layer is active by default) */
 export async function activateDemoLayer(page: Page) {
-  await page.locator('girafe-tree-view-group button[tip="Expand / Collapse"]').first().click();
-  await treeItem(page, DEMO.layer).click();
+  await activateDemoLayers(page);
   await expect
     .poll(() =>
       page.evaluate(
@@ -68,7 +65,7 @@ export function filterPanel(page: Page): Locator {
   return page.locator('girafe-advanced-filter');
 }
 
-/** Opens the advanced filter panel and selects demo_edit in the first filter */
+/** Opens the advanced filter panel and selects the point layer in the first filter */
 export async function openFilterOnDemoLayer(page: Page) {
   await page.locator('button[tip="advanced-filter-panel"]').first().click();
   const panel = filterPanel(page);
@@ -139,13 +136,19 @@ export async function queryDetailsAt(page: Page, coordinate: [number, number]): 
   );
   await clickOnMap(page, coordinate);
   await response;
-  await page.waitForTimeout(500);
-  return page.evaluate(() =>
-    ((document as any).geogirafe.state.selection.selectedFeatures ?? []).map((f: any) => f.get('details') as string)
-  );
+  const details = () =>
+    page.evaluate(() =>
+      ((document as any).geogirafe.state.selection.selectedFeatures ?? []).map((f: any) => f.get('details') as string)
+    );
+  // The selection is set after the response is parsed; it can stay empty (everything filtered out)
+  await expect
+    .poll(async () => (await details()).length, { timeout: 5_000 })
+    .toBeGreaterThan(0)
+    .catch(() => undefined);
+  return details();
 }
 
-/** The filter of demo_edit, as a text */
+/** The filter of the point layer */
 export async function layerFilter(page: Page) {
   return page.evaluate((name) => {
     const layer = (document as any).geogirafe.context.layerManager.getTreeItemByLayerName(name);
@@ -153,7 +156,7 @@ export async function layerFilter(page: Page) {
   }, DEMO.layer);
 }
 
-/** The advanced filter button of demo_edit in the layer tree (visible when an advanced filter is active) */
+/** The advanced filter button of the point layer in the layer tree (visible when an advanced filter is active) */
 export function advancedFilterTreeButton(page: Page): Locator {
   return page.locator('girafe-tree-view button[tip="Open advanced filter tool"]').first();
 }

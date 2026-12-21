@@ -70,7 +70,8 @@ test.describe('Query', () => {
     });
 
     test('#207 Links in query results', async ({ page, context }) => {
-      await activateDemoLayer(page);
+      // The parent polygon covers the test features
+      await activateDemoLayer(page, [...DEMO.overlappingLayers, DEMO.parentLayer]);
       await context.route('https://example.com/**', (route) => route.fulfill({ body: '<html>example</html>', contentType: 'text/html' }));
 
       await test.step('1. A link with target="_blank" opens in a new tab', async () => {

@@ -35,7 +35,8 @@ async function columnValues(page: Page, field: string) {
 }
 
 test.describe('Query grid', () => {
-  test.describe.configure({ timeout: 180_000 });
+  // The test points are shared (beforeAll): in parallel, each worker would delete and create them again
+  test.describe.configure({ mode: 'default', timeout: 180_000 });
 
   let api: APIRequestContext;
 
@@ -61,7 +62,8 @@ test.describe('Query grid', () => {
 
   /** Selects the 3 test points with the rectangle of the selection tool */
   async function selectTestPoints(page: Page) {
-    await activateDemoLayer(page);
+    // The parent polygon covers the test points
+    await activateDemoLayer(page, [...DEMO.overlappingLayers, DEMO.parentLayer]);
     await openPanel(page, 'selection-tool-panel');
     await page.evaluate(
       ([x, y]) => {
@@ -92,9 +94,12 @@ test.describe('Query grid', () => {
     });
 
     await test.step('5. A tab contains a table', async () => {
-      await gridTab(page, 'demo06_edit_parent').click();
+      // A click while the grid is still rendering the first tab is lost
+      await expect(async () => {
+        await gridTab(page, 'demo06_edit_parent').click();
+        await expect(selectionGrid(page).locator('.tabulator-cell', { hasText: DEMO.parentName })).toBeVisible({ timeout: 3_000 });
+      }).toPass({ timeout: 20_000 });
       await expect(gridRows(page)).toHaveCount(1);
-      await expect(selectionGrid(page).locator('.tabulator-cell', { hasText: 'Parent 1' })).toBeVisible();
     });
   });
 
@@ -144,7 +149,8 @@ test.describe('Query grid', () => {
   });
 
   test('#160 WFS result with polygon selection', async ({ page }) => {
-    await activateDemoLayer(page);
+    // The parent polygon covers the test points
+    await activateDemoLayer(page, [...DEMO.overlappingLayers, DEMO.parentLayer]);
     await openPanel(page, 'selection-tool-panel');
     await page.evaluate(
       ([x, y]) => {
@@ -216,14 +222,14 @@ test.describe('Query grid', () => {
       await openPanel(page, 'user-preferences-panel');
       await page.locator('girafe-user-preferences select#selectHighlightMode').selectOption('highlight-per-layer');
       await gridTab(page, 'demo06_edit_parent').click();
-      await expect.poll(() => styledSelectedFeatureIds(page)).toEqual(['demo06_edit_parent.1']);
+      await expect.poll(() => styledSelectedFeatureIds(page)).toEqual([expect.stringMatching(/^demo06_edit_parent\./)]);
     });
 
     await test.step('3. Highlight mode "highlight all" -> all the selected features are highlighted', async () => {
       await page.locator('girafe-user-preferences select#selectHighlightMode').selectOption('highlight-all');
       await expect.poll(async () => (await styledSelectedFeatureIds(page)).sort()).toEqual([
-        'demo01_edit_point.1',
-        'demo06_edit_parent.1'
+        expect.stringMatching(/^demo01_edit_point\./),
+        expect.stringMatching(/^demo06_edit_parent\./)
       ]);
     });
   });

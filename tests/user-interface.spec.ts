@@ -64,7 +64,7 @@ test.describe('User interface', () => {
     await test.step('Do a query on the demo layer: the result window opens', async () => {
       await querySeedPoint(page);
       await expect(selectionWindow(page)).toBeVisible();
-      await expect(selectionWindow(page).locator('td.value', { hasText: 'Seed feature' })).toBeVisible();
+      await expect(selectionWindow(page).locator('td.value', { hasText: DEMO.seedPointDetails })).toBeVisible();
     });
 
     await test.step('The window is resizable', async () => {
@@ -588,7 +588,7 @@ test.describe('User interface', () => {
     await test.step('Open this link: the same map state is restored', async () => {
       const restored = await openApp(context, { path: shortUrl });
       await expect.poll(() => drawingCount(restored)).toBe(drawnPoints.length);
-      await expect(restored.locator('girafe-tree-view span[i18n="demo_edit"]').first()).toBeVisible();
+      await expect(restored.locator(`girafe-tree-view span[i18n="${DEMO.layer}"]`).first()).toBeVisible();
       expect(await isLayerActive(restored, DEMO.layer)).toBe(true);
     });
   });

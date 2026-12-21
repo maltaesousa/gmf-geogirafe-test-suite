@@ -13,17 +13,17 @@ import {
   openFilterOnDemoLayer,
   queryDetailsAt,
   setCondition,
-  simulatePointLayer,
+  simulateFilterConfiguration,
   squareAround
 } from './support/filters';
 
 const SEED = DEMO.seedPoint;
-/** A place without demo feature, 1 km east of the seed feature */
+/** A place without demo point, 1 km east of the seed point */
 const ELSEWHERE: [number, number] = [SEED[0] + 1000, SEED[1]];
 
 test.describe('Filters', () => {
   test.beforeEach(async ({ context }) => {
-    await simulatePointLayer(context, { enumeratedState: true });
+    await simulateFilterConfiguration(context, { enumeratedState: true });
   });
 
   test('#72 Add a custom filter with spatial criteria', async ({ page }) => {
@@ -83,8 +83,9 @@ test.describe('Filters', () => {
       await setCondition(page, { attribute: 'state', operator: 'in' });
       await expect(lastCondition(page).locator('ul.value-choices label')).toHaveText(['CLOSED', 'OPEN', 'UNKNOWN']);
     });
+    // The seed point is in the state DEMO.seedPointState (UNKNOWN)
     await test.step('Select values and apply: only the features of these types are displayed', async () => {
-      await setCondition(page, { attribute: 'state', operator: 'in', choices: ['CLOSED', 'UNKNOWN'] });
+      await setCondition(page, { attribute: 'state', operator: 'in', choices: ['CLOSED', 'OPEN'] });
       await applyCondition(page);
       await expect(advancedFilterTreeButton(page)).toBeVisible();
       expect(await queryDetailsAt(page, SEED)).not.toContain(DEMO.seedPointDetails);
@@ -92,7 +93,7 @@ test.describe('Filters', () => {
     await test.step('With the type of the feature, it is displayed', async () => {
       await filterPanel(page).locator('.filter-condition .remove-btn').first().click();
       await addCondition(page);
-      await setCondition(page, { attribute: 'state', operator: 'in', choices: ['OPEN'] });
+      await setCondition(page, { attribute: 'state', operator: 'in', choices: [DEMO.seedPointState] });
       await applyCondition(page);
       expect(await queryDetailsAt(page, SEED)).toContain(DEMO.seedPointDetails);
     });
@@ -133,7 +134,7 @@ test.describe('Filters', () => {
     await activateDemoLayer(page);
 
     await test.step('Apply a simple filter on the layer from the layertree', async () => {
-      await page.locator('girafe-tree-view span[i18n="demo_edit"]').first().hover();
+      await page.locator(`girafe-tree-view span[i18n="${DEMO.layer}"]`).first().hover();
       await page.locator('girafe-tree-view button[tip="Filter layer"]').first().click();
       const builder = page.locator('[data-tippy-root]').filter({ has: page.locator('select#attribute') }).first();
       await builder.locator('select#attribute').selectOption('code');
@@ -149,14 +150,14 @@ test.describe('Filters', () => {
       await expect(filterPanel(page).locator('.filter-expression')).toContainText('ABC');
     });
     await test.step('Hide then show the filtered layer: the filter is kept', async () => {
-      await page.locator('girafe-tree-view span[i18n="demo_edit"]').first().click();
-      await page.locator('girafe-tree-view span[i18n="demo_edit"]').first().click();
+      await page.locator(`girafe-tree-view span[i18n="${DEMO.layer}"]`).first().click();
+      await page.locator(`girafe-tree-view span[i18n="${DEMO.layer}"]`).first().click();
       expect((await layerFilter(page)).hasFilter).toBe(true);
       await expect(filterPanel(page).locator('.filter-expression')).toContainText('ABC');
     });
     await test.step('Toggle the group visibility: the filters are listed once, none missing', async () => {
-      await page.locator('girafe-tree-view span[i18n="demo_group"]').first().click();
-      await page.locator('girafe-tree-view span[i18n="demo_group"]').first().click();
+      await page.locator(`girafe-tree-view span[i18n="${DEMO.group}"]`).first().click();
+      await page.locator(`girafe-tree-view span[i18n="${DEMO.group}"]`).first().click();
       await expect(filterPanel(page).locator('.filter-element')).toHaveCount(1);
       await expect(filterPanel(page).locator('.filter-expression')).toHaveCount(1);
       await expect(filterPanel(page).locator('.filter-expression')).toContainText('ABC');
@@ -191,7 +192,7 @@ test.describe('Filters', () => {
 
 test.describe('Filters (attribute aliases)', () => {
   test.beforeEach(async ({ context }) => {
-    await simulatePointLayer(context, { detailsAlias: 'Description' });
+    await simulateFilterConfiguration(context, { detailsAlias: 'Description' });
   });
 
   test('#240 Attribute names translated in filters', async ({ page }) => {

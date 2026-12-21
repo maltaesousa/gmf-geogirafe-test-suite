@@ -1,7 +1,7 @@
 import { BrowserContext, devices, Page } from '@playwright/test';
 import { test, expect } from './support/fixtures';
 import { baseURL } from '../playwright.config';
-import { findTreeItems, patchThemes, waitForMapRendered } from './support/helpers';
+import { DEMO, findTreeItems, patchThemes, waitForMapRendered } from './support/helpers';
 import { isLayerActive, layerProperty } from './support/ui';
 
 // Mobile device emulation, with Chromium
@@ -80,10 +80,10 @@ test.describe('Mobile', () => {
   test('#248 Mobile themes selector and layers', async ({ context }) => {
     test.info().annotations.push({
       type: 'data',
-      description: 'legend and metadataUrl metadata added on demo_edit (not in the demo data)'
+      description: `legend and metadataUrl metadata added on ${DEMO.layer} (not in the demo data)`
     });
     await patchThemes(context, (themes) => {
-      for (const layer of findTreeItems(themes, 'demo_edit')) {
+      for (const layer of findTreeItems(themes, DEMO.layer)) {
         layer.metadata = { ...layer.metadata, legend: true, metadataUrl: 'https://doc.geogirafe.org/' };
       }
     });
@@ -105,16 +105,16 @@ test.describe('Mobile', () => {
     });
 
     await test.step('On a layer: opacity, swiper, legend and info are available', async () => {
-      await themes.locator('girafe-layer button', { hasText: 'demo_edit' }).click();
+      await themes.locator('girafe-layer button', { hasText: DEMO.layer }).click();
       await themes.locator('button.gg-tab', { hasText: 'My selection' }).click();
-      const layer = themes.locator('girafe-layer-selected', { hasText: 'demo_edit' }).first();
+      const layer = themes.locator('girafe-layer-selected', { hasText: DEMO.layer }).first();
       await expect(layer).toBeVisible();
       const opacity = layer.locator('input.gg-range[aria-label="Opacity"]');
       await expect(opacity).toBeVisible();
       await opacity.fill('10');
-      await expect.poll(() => layerProperty(page, 'demo_edit', 'opacity')).toBe(0.5);
+      await expect.poll(() => layerProperty(page, DEMO.layer, 'opacity')).toBe(0.5);
       await layer.locator('img[alt="Swipe layer to the left"]').click();
-      await expect.poll(() => layerProperty(page, 'demo_edit', 'swiped')).toBe('left');
+      await expect.poll(() => layerProperty(page, DEMO.layer, 'swiped')).toBe('left');
       await expect(page.locator('girafe-map-2d button[tip="Hide Swiper"]')).toBeVisible();
       await expect(layer.locator('a.tool img[src*="legend"]'), 'Legend').toBeVisible();
       await expect(layer.locator('a.tool img[src*="info"]'), 'Info (metadata)').toBeVisible();
@@ -125,19 +125,19 @@ test.describe('Mobile', () => {
       await page.evaluate(() => {
         (document as any).geogirafe.state.layers.layersList = [];
       });
-      await expect.poll(() => layerProperty(page, 'demo_edit', 'name')).toBeUndefined();
+      await expect.poll(() => layerProperty(page, DEMO.layer, 'name')).toBeUndefined();
       await page.locator('girafe-swipe-up-panel img.close-button').dispatchEvent('pointerdown');
       // Close the messages (e.g. the edit service error, see Editing #188), they are displayed over the search results
       for (const close of await page.locator('girafe-infobox button[tip="Close message"]').all()) {
         await close.click();
       }
-      // Search entry without geometry, with the action add_group demo_group (see data/gmf_theme.sql)
-      await page.locator('girafe-search input#search').fill('Group demo');
-      await page.locator('girafe-search .result', { hasText: 'Group demo_group' }).first().click();
-      await expect.poll(() => layerProperty(page, 'demo_edit', 'name')).toBe('demo_edit');
+      // Search entry without geometry, with the action add_group demo_edit_layers (see data/gmf_theme.sql)
+      await page.locator('girafe-search input#search').fill(`Group ${DEMO.group}`);
+      await page.locator('girafe-search .result', { hasText: `Group ${DEMO.group}` }).first().click();
+      await expect.poll(() => layerProperty(page, DEMO.layer, 'name')).toBe(DEMO.layer);
       await page.locator('button[tip="Theme selection"]').click();
       await themes.locator('button.gg-tab', { hasText: 'My selection' }).click();
-      await expect(themes.locator('girafe-layer-selected', { hasText: 'demo_edit' }).first()).toBeVisible();
+      await expect(themes.locator('girafe-layer-selected', { hasText: DEMO.layer }).first()).toBeVisible();
     });
   });
 });

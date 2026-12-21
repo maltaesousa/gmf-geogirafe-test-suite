@@ -8,8 +8,8 @@ test.use({ ...IGNORE_CERTIFICATE_ERRORS, serviceWorkers: 'allow' });
 test.describe('Authentication', () => {
   test('#11 Legacy authentication', async ({ page }) => {
     await test.step('Logged out, the secured layer is not in the layertree', async () => {
-      await expandGroup(page, DEMO.group);
-      await expect(treeElement(page, DEMO.layer)).toBeVisible();
+      await expandGroup(page, DEMO.mixedGroup);
+      await expect(treeElement(page, DEMO.mapserverLayer)).toBeVisible();
       await expect(treeElement(page, DEMO.privateLayer)).toHaveCount(0);
     });
 
@@ -19,7 +19,7 @@ test.describe('Authentication', () => {
     });
 
     await test.step('Layertree is reloaded, a secured layer can be seen', async () => {
-      await expandGroup(page, DEMO.group);
+      await expandGroup(page, DEMO.mixedGroup);
       await expect(treeElement(page, DEMO.privateLayer)).toBeVisible();
     });
 

@@ -158,7 +158,8 @@ test.describe('Query window', () => {
     });
 
     test('#221 Iframe in query results', async ({ page }) => {
-      await activateDemoLayer(page);
+      // The parent polygon covers the test feature
+      await activateDemoLayer(page, [...DEMO.overlappingLayers, DEMO.parentLayer]);
 
       await test.step('1. Query a feature whose attribute contains an iframe -> the iframe is displayed', async () => {
         await queryAt(page, [X, Y], 1);

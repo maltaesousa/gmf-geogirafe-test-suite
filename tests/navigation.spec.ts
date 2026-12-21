@@ -2,6 +2,7 @@ import { Page } from '@playwright/test';
 import { test, expect } from './support/fixtures';
 import { DEMO, centerMap, getView, mapScreenshot, expectImagesToDiffer, treeItem, waitForMapRendered } from './support/helpers';
 import { dragOnMap, pickColor } from './support/drawing';
+import { expandGroup } from './support/layertree';
 
 const CENTER = DEMO.seedPoint;
 
@@ -41,7 +42,7 @@ test.describe('Navigation', () => {
   });
 
   test('#122 The demo WMS layer is rendered at high and low zoom levels', async ({ page }) => {
-    await page.locator('girafe-tree-view-group button[tip="Expand / Collapse"]').first().click();
+    await expandGroup(page, DEMO.group);
     for (const [label, resolution] of [
       ['low zoom (1:250 000)', 70],
       ['high zoom (1:1 000)', 0.25]

@@ -1,5 +1,5 @@
 import { test, expect } from './support/fixtures';
-import { DEMO, getView, patchConfig, selectTheme, treeItem } from './support/helpers';
+import { DEMO, getView, patchConfig, selectTheme } from './support/helpers';
 import {
   addLayerSearchResult,
   loadThemesWithCredentials,
@@ -14,11 +14,8 @@ import {
   searchResults
 } from './support/search';
 
-/** Center of the demo data, in EPSG:2056 */
-const PARENT_CENTER = [
-  (DEMO.parentPolygon[0] + DEMO.parentPolygon[2]) / 2,
-  (DEMO.parentPolygon[1] + DEMO.parentPolygon[3]) / 2
-];
+/** Layer of the simulated search entry without geometry: only in the theme demo (not in demo_bis) */
+const SEARCHED_LAYER = DEMO.mapserverLayer;
 
 async function removeAllLayers(page: import('@playwright/test').Page) {
   await page.locator('girafe-tree-view button[tip="Remove all layers"]').click();
@@ -64,7 +61,7 @@ test.describe('Full-text search', () => {
     await page.locator('div#splash-screen').waitFor({ state: 'detached' });
     await test.step('Enter a query in the search field and select a result', async () => {
       await search(page, 'Parent');
-      await searchResult(page, 'Parent 1').click();
+      await searchResult(page, DEMO.parentName).click();
       await expect.poll(async () => (await searchResultLayer(page))?.count).toBe(1);
     });
 
@@ -84,15 +81,15 @@ test.describe('Full-text search', () => {
 
   test('#85 Search for an address or real estate, the map zooms to the feature', async ({ page }) => {
     const before = await getView(page);
-    await test.step('Search "Parent 1" and click on the result', async () => {
-      await search(page, 'Parent');
-      await searchResult(page, 'Parent 1').click();
+    await test.step(`Search "${DEMO.seedPointDetails}" and click on the result`, async () => {
+      await search(page, DEMO.seedPointDetails);
+      await searchResult(page, DEMO.seedPointDetails).click();
     });
     await test.step('The map zooms on the feature', async () => {
       await expect
         .poll(async () => {
           const view = await getView(page);
-          return Math.hypot(view.center[0] - PARENT_CENTER[0], view.center[1] - PARENT_CENTER[1]);
+          return Math.hypot(view.center[0] - DEMO.seedPoint[0], view.center[1] - DEMO.seedPoint[1]);
         })
         .toBeLessThan(10);
       const after = await getView(page);
@@ -103,9 +100,9 @@ test.describe('Full-text search', () => {
   test('#86 Search for a layer, it is added to the top of the layertree', async ({ page, context }) => {
     test.info().annotations.push({
       type: 'simulated data',
-      description: 'Search entry "Layer demo_edit" (add_layer without geometry) added to the search responses'
+      description: `Search entry "Layer ${SEARCHED_LAYER}" (add_layer without geometry) added to the search responses`
     });
-    await addLayerSearchResult(context, 'Layer demo_edit', DEMO.layer);
+    await addLayerSearchResult(context, `Layer ${SEARCHED_LAYER}`, SEARCHED_LAYER);
     await page.reload();
     await page.locator('div#splash-screen').waitFor({ state: 'detached' });
 
@@ -116,11 +113,11 @@ test.describe('Full-text search', () => {
     });
     await test.step('Search the layer and select it', async () => {
       await search(page, 'Layer');
-      await searchResult(page, 'Layer demo_edit').click();
+      await searchResult(page, `Layer ${SEARCHED_LAYER}`).click();
     });
     await test.step('The layer is at the top of the layertree and active', async () => {
       await expect.poll(async () => displayedThemes(page)).toEqual([DEMO.theme, 'demo_bis']);
-      await expect.poll(async () => layerStateInTheme(page, DEMO.theme, DEMO.layer)).toBe('on');
+      await expect.poll(async () => layerStateInTheme(page, DEMO.theme, SEARCHED_LAYER)).toBe('on');
     });
   });
 
@@ -163,14 +160,15 @@ test.describe('Full-text search', () => {
       });
       await test.step('Hover a search result: the object and its layer are previewed', async () => {
         await search(page, 'Parent');
-        await searchResult(page, 'Parent 1').hover();
+        // The search entry has the action add_layer demo06_edit_parent (see data/gmf_theme.sql)
+        await searchResult(page, DEMO.parentName).hover();
         await expect.poll(async () => (await searchResultLayer(page))?.count).toBe(1);
-        await expect.poll(async () => (await layerTreeNames(page)).map((l) => l.name)).toContain(DEMO.layer);
+        await expect.poll(async () => (await layerTreeNames(page)).map((l) => l.name)).toContain(DEMO.parentLayer);
       });
       await test.step('Leave the result: the preview is removed', async () => {
         await page.locator('girafe-map-2d').first().hover();
         await expect.poll(async () => (await searchResultLayer(page))?.count).toBe(0);
-        await expect.poll(async () => (await layerTreeNames(page)).map((l) => l.name)).not.toContain(DEMO.layer);
+        await expect.poll(async () => (await layerTreeNames(page)).map((l) => l.name)).not.toContain(DEMO.parentLayer);
       });
     });
   });
@@ -179,11 +177,11 @@ test.describe('Full-text search', () => {
     test.beforeEach(async ({ context }) => {
       test.info().annotations.push({
         type: 'configuration',
-        description: 'search.filterShortcuts = {thm: [themes]}, search.filterExamples = {demo_edit: Parent 1}'
+        description: `search.filterShortcuts = {thm: [themes]}, search.filterExamples = {${DEMO.group}: ${DEMO.parentName}}`
       });
       await patchConfig(context, (config) => {
         config.search.filterShortcuts = { thm: ['themes'] };
-        config.search.filterExamples = { demo_edit: 'Parent 1' };
+        config.search.filterExamples = { [DEMO.group]: DEMO.parentName };
       });
     });
 
@@ -202,7 +200,7 @@ test.describe('Full-text search', () => {
         await expect(page.locator('girafe-search-filter #search-filter-chips .chip')).toHaveCount(1);
         await search(page, 'demo');
         await expect(searchResults(page)).toHaveCount(1);
-        await expect(searchResults(page).first()).toHaveText('Group demo_group');
+        await expect(searchResults(page).first()).toHaveText(`Group ${DEMO.group}`);
       });
       await test.step('Remove the chip: all the results are displayed again', async () => {
         await page.locator('girafe-search-filter #search-filter-chips .chip-remove').first().click();
@@ -225,10 +223,10 @@ test.describe('Full-text search', () => {
         await page.locator('girafe-search-filter #search-filter-button').click();
         const label = page
           .locator('girafe-search-filter .category-row')
-          .filter({ has: page.locator('input[value$="demo_edit"]') })
+          .filter({ has: page.locator(`input[value$="${DEMO.group}"]`) })
           .locator('.category-label');
-        await expect(label.locator('.category-example')).toHaveText('(Parent 1)');
-        await expect(label).toHaveAttribute('title', /\(Parent 1\)$/);
+        await expect(label.locator('.category-example')).toHaveText(`(${DEMO.parentName})`);
+        await expect(label).toHaveAttribute('title', new RegExp(`\\(${DEMO.parentName}\\)$`));
       });
     });
   });
@@ -241,24 +239,24 @@ test.describe('Full-text search', () => {
   test('#205 Add a full theme from the search', async ({ page, context }) => {
     test.info().annotations.push({
       type: 'simulated data',
-      description: 'Search entry "Layer demo_edit" (add_layer without geometry) added to the search responses'
+      description: `Search entry "Layer ${SEARCHED_LAYER}" (add_layer without geometry) added to the search responses`
     });
-    await addLayerSearchResult(context, 'Layer demo_edit', DEMO.layer);
+    await addLayerSearchResult(context, `Layer ${SEARCHED_LAYER}`, SEARCHED_LAYER);
     await page.reload();
     await page.locator('div#splash-screen').waitFor({ state: 'detached' });
 
     await test.step('Search a layer of a theme: a button allows to add the full theme', async () => {
       await search(page, 'Layer');
-      await searchResult(page, 'Layer demo_edit').hover();
+      await searchResult(page, `Layer ${SEARCHED_LAYER}`).hover();
       await expect(
-        page.locator('girafe-search .result').filter({ hasText: 'Layer demo_edit' }).locator('button.addFullTree')
+        page.locator('girafe-search .result').filter({ hasText: `Layer ${SEARCHED_LAYER}` }).locator('button.addFullTree')
       ).toBeVisible();
     });
     await test.step('Add only one layer of the theme: the theme shows that it is incomplete', async () => {
       await removeAllLayers(page);
       await search(page, 'Layer');
-      await searchResult(page, 'Layer demo_edit').click();
-      await expect.poll(async () => (await layerTreeNames(page)).map((l) => l.name)).toContain(DEMO.layer);
+      await searchResult(page, `Layer ${SEARCHED_LAYER}`).click();
+      await expect.poll(async () => (await layerTreeNames(page)).map((l) => l.name)).toContain(SEARCHED_LAYER);
       await expect(page.locator('girafe-tree-view-theme button[tip="Complete the theme"]')).toBeVisible();
     });
     await test.step('Click this button: the missing layers are added, deactivated', async () => {

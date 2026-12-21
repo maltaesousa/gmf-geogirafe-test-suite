@@ -1,5 +1,6 @@
 import { APIRequestContext, expect, Page } from '@playwright/test';
 import { OAPIF_URL, treeItem, DEMO } from './helpers';
+import { expandGroup } from './layertree';
 
 /** Geometry in WGS84 (the CRS of the OAPIF GeoJSON) from EPSG:2056 coordinates */
 export function point(c: [number, number]): OapifGeometry {
@@ -25,17 +26,14 @@ export function lv95ToWgs84([e, n]: number[]): [number, number] {
 
 export type OapifGeometry = { type: string; coordinates: any };
 
-/**
- * Creates a feature through the OGC API - Features (with basic auth), with an explicit id:
- * gmf_project.qgs evaluates the default values on the provider side, QGIS then inserts a NULL id
- */
+/** Creates a feature through the OGC API - Features (with basic auth), returns its id */
 export async function createFeature(
   request: APIRequestContext,
   collection: string,
   geometry: OapifGeometry,
   properties: Record<string, unknown>
 ) {
-  // The id is given by the database: the id field isn't published by every layer (HideFromWfs on demo02_edit_line)
+  // The id is given by the database (sequence), read from the Location header of the response
   const response = await request.post(`${OAPIF_URL}/collections/${collection}/items`, {
     headers: { 'Content-Type': 'application/geo+json' },
     data: { type: 'Feature', geometry, properties }
@@ -82,16 +80,19 @@ export const EDIT_COLLECTIONS = [
   'demo05_edit_multipolygon'
 ];
 
-/** A free area for the test features, far from the seed point (x >= 2565000) */
-export const TEST_AREA = { center: [2566000, 1211000] as [number, number], resolution: 2 };
+/**
+ * A free area for the test features: far from the seed point and from the features of data/demo.sql
+ * (polygon 7 of demo03_edit_polygon covers 2554557-2571276 / 1208299-1229951)
+ */
+export const TEST_AREA = { center: [2563000, 1199000] as [number, number], resolution: 2 };
 
 export function editPanel(page: Page) {
   return page.locator('girafe-edit');
 }
 
-/** Opens the editing panel from the layertree edit button of demo_edit (the group is expanded first) */
+/** Opens the editing panel from the layertree edit button of DEMO.layer (its group is expanded first) */
 export async function openEditPanel(page: Page) {
-  await page.locator('girafe-tree-view-group button[tip="Expand / Collapse"]').first().click();
+  await expandGroup(page, DEMO.group);
   await treeItem(page, DEMO.layer).hover();
   await page.locator('girafe-tree-view button[tip="Edit layer"]').first().click();
   await expect(editPanel(page).locator('#layer-selector')).toBeVisible();

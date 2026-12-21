@@ -3,17 +3,36 @@ import { BrowserContext, expect, Locator, Page } from '@playwright/test';
 /** Data of the demo environment, see data/*.sql */
 export const DEMO = {
   theme: 'demo',
-  group: 'demo_group',
-  layer: 'demo_edit',
+  /** Group of the editable demo layers, one layer per table of the demo schema */
+  group: 'demo_edit_layers',
+  /** The points (demo01_edit_point), the main demo layer of the tests */
+  layer: 'demo01_edit_point',
+  /** The parent polygons (demo06_edit_parent) */
+  parentLayer: 'demo06_edit_parent',
+  /** All the layers of the group, in the tree order */
+  layers: [
+    'demo01_edit_point',
+    'demo02_edit_line',
+    'demo03_edit_polygon',
+    'demo04_edit_multiline',
+    'demo05_edit_multipolygon',
+    'demo06_edit_parent'
+  ],
+  /** Layers with demo features overlapping the test fixtures: the polygon "Yes !" covers the seed point and the query areas */
+  overlappingLayers: ['demo03_edit_polygon'],
+  /** Group of the private and MapServer layers (mixed group) */
+  mixedGroup: 'demo_group',
   privateLayer: 'demo_private',
   privateLayerDisclaimer: 'Demo private data disclaimer',
   /** Public layer of the OGC server MapServer, only published in EPSG:2056 (like in production) */
   mapserverLayer: 'demo_mapserver',
-  /** The seed feature of demo01_edit_point, in EPSG:2056 */
-  seedPoint: [2558000, 1211000] as [number, number],
-  seedPointDetails: 'Seed feature',
-  /** The polygon of demo06_edit_parent */
-  parentPolygon: [2557000, 1210000, 2559000, 1212000] as [number, number, number, number]
+  /** The point "Girafe 2.0" of demo01_edit_point (state UNKNOWN, no code), in EPSG:2056 */
+  seedPoint: [2558089.71, 1210934.77] as [number, number],
+  seedPointDetails: 'Girafe 2.0',
+  seedPointState: 'UNKNOWN',
+  /** The polygon "The great parent" of demo06_edit_parent, it covers the seed point */
+  parentName: 'The great parent',
+  parentPolygon: [2519445.17, 1190607.51, 2589240.82, 1233036.74] as [number, number, number, number]
 };
 
 /** The right toolbar buttons, by their tip attribute */
