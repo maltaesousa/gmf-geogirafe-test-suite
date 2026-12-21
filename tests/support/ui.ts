@@ -3,24 +3,21 @@ import { baseURL } from '../../playwright.config';
 import { activateDemoLayers } from './demo';
 import { centerMap, clickOnMap, DEMO, openPanel, waitForMapRendered } from './helpers';
 
-/** Activates the demo layers without the demo data overlapping the test fixtures (no layer is active by default when logged out) */
 export async function activateDemoLayer(page: Page) {
   await activateDemoLayers(page);
   await waitForMapRendered(page, 15_000);
 }
 
-/** Queries the seed point (demo layers activated first), the results are displayed in the selection component */
 export async function querySeedPoint(page: Page) {
   await activateDemoLayer(page);
   await centerMap(page, DEMO.seedPoint, 2);
   await queryAt(page, DEMO.seedPoint);
-  // The WFS GetFeature of the QGIS Server can be slow
+  // QGIS Server WFS GetFeature can be slow
   await expect(selectionWindow(page).locator('td.value', { hasText: DEMO.seedPointDetails })).toBeVisible({ timeout: 30_000 });
 }
 
-/** Clicks on the map to query the active layers, and waits for the WFS GetFeature request of the query */
 export async function queryAt(page: Page, coordinate: [number, number]) {
-  // The layer metadata (WMS capabilities, WFS description) must be loaded before the query
+  // Layer metadata (WMS capabilities, WFS description) must be loaded first
   await page.waitForLoadState('networkidle');
   const query = page.waitForResponse((response) => response.request().method() === 'POST' && response.url().includes('mapserv_proxy'), {
     timeout: 30_000
@@ -29,18 +26,15 @@ export async function queryAt(page: Page, coordinate: [number, number]) {
   await query;
 }
 
-/** The draggable window of the query results (selection component "window") */
 export function selectionWindow(page: Page): Locator {
   return page.locator('girafe-selection-window #draggable');
 }
 
-/** Sets a user preference with a select (language, basemap, projection, darkFrontendMode, selectionComponent, ...) */
 export async function setSelectPreference(page: Page, id: string, value: string) {
   await showUserPreferences(page);
   await page.locator(`girafe-user-preferences select#${id}`).selectOption(value);
 }
 
-/** Opens the user preferences panel if it is not already open */
 export async function showUserPreferences(page: Page) {
   const panelVisible = await page.evaluate(() => (document as any).geogirafe.state.interface.userPreferencesPanelVisible);
   if (!panelVisible) {
@@ -58,7 +52,7 @@ export async function boundingBox(locator: Locator) {
   return box!;
 }
 
-/** Drags with the mouse from the center of an element by an offset */
+/** From the element center */
 export async function dragBy(page: Page, locator: Locator, dx: number, dy: number) {
   const box = await boundingBox(locator);
   const x = box.x + box.width / 2;
@@ -70,7 +64,6 @@ export async function dragBy(page: Page, locator: Locator, dx: number, dy: numbe
   await page.mouse.up();
 }
 
-/** Collects the console errors and the uncaught exceptions of a page */
 export function collectErrors(page: Page, errors: string[] = []): string[] {
   page.on('console', (message) => {
     if (message.type() === 'error') {
@@ -81,10 +74,7 @@ export function collectErrors(page: Page, errors: string[] = []): string[] {
   return errors;
 }
 
-/**
- * Opens the application in a new page of the context, like the page fixture does. To be used when the
- * configuration or the themes must be patched (patchConfig, patchThemes) before the application is loaded.
- */
+/** Like the page fixture, for when patchConfig/patchThemes must run before loading */
 export async function openApp(
   context: BrowserContext,
   {
@@ -108,7 +98,7 @@ export async function openApp(
   return page;
 }
 
-/** Logs in with the GeoMapFish login form (gmfauth.loginMode = form), the application is reloaded afterwards */
+/** Requires gmfauth.loginMode = form */
 export async function loginWithForm(page: Page, username = 'admin', password = 'admin') {
   const errors: string[] = [];
   const onError = (error: Error) => errors.push(error.message);
@@ -128,7 +118,6 @@ export async function loginWithForm(page: Page, username = 'admin', password = '
     .toBe('loggedIn');
 }
 
-/** Closes the onboarding tour if it is displayed */
 export async function closeOnboardingIfVisible(page: Page) {
   const close = page.locator('.driver-popover-close-btn');
   if (await close.isVisible()) {
@@ -137,7 +126,6 @@ export async function closeOnboardingIfVisible(page: Page) {
   }
 }
 
-/** A property of a layer, searched in the whole layer tree of the state */
 export async function layerProperty(page: Page, name: string, property: string): Promise<any> {
   return page.evaluate(
     ([layerName, key]) => {
@@ -160,7 +148,6 @@ export async function layerProperty(page: Page, name: string, property: string):
   );
 }
 
-/** Whether a layer (searched in the whole layer tree of the state) is active */
 export async function isLayerActive(page: Page, name: string): Promise<boolean | undefined> {
   return layerProperty(page, name, 'active');
 }

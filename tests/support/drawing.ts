@@ -1,7 +1,7 @@
 import { Page, expect } from '@playwright/test';
 import { mapCoordinateToPagePixel, openPanel } from './helpers';
 
-/** The tools of the drawing panel, by the id of their button */
+/** Ids of the drawing panel buttons */
 export type DrawingTool =
   | 'disable'
   | 'point'
@@ -61,13 +61,7 @@ async function pressAt(page: Page, coordinate: [number, number]) {
   await page.waitForTimeout(150);
 }
 
-/**
- * Draws a shape with the mouse, the coordinates are in EPSG:2056 (map projection).
- * - point, text: one coordinate
- * - line, polygon: the vertices, the drawing is finished with a double click on the last one
- * - circle: center and a point of the circle; square, rectangle: two corners
- * - freeline, freepolygon: the path of the mouse while the button is pressed
- */
+/** Coordinates in EPSG:2056: circle = center + edge point, square/rectangle = two corners, free* = mouse path */
 export async function drawShape(page: Page, tool: DrawingTool, coordinates: [number, number][]) {
   const countBefore = (await drawnFeatures(page)).length;
   await selectDrawingTool(page, tool);
@@ -96,7 +90,7 @@ export async function drawShape(page: Page, tool: DrawingTool, coordinates: [num
     countBefore,
     { timeout: 5_000 }
   );
-  // Let the drawing panel set up the modify and select interactions of the new shape
+  // Let the panel set up the modify/select interactions of the new shape
   await page.waitForTimeout(400);
 }
 
@@ -119,10 +113,7 @@ export async function drawnFeatures(page: Page): Promise<DrawnFeature[]> {
   );
 }
 
-/**
- * The OpenLayers features of the drawing layer, with the texts of their styles
- * (the name and the measures, drawn on the map canvas) and the number of styles (e.g. arrows).
- */
+/** Style texts (name, measures) are drawn on the canvas, so read them from the OL styles */
 export async function drawingOlFeatures(page: Page) {
   return page.evaluate(() => {
     const g = (document as any).geogirafe;
@@ -151,44 +142,39 @@ export async function drawingOlFeatures(page: Page) {
   });
 }
 
-/** All the texts drawn for the drawing features, joined */
 export async function drawingTexts(page: Page): Promise<string> {
   return (await drawingOlFeatures(page)).flatMap((f) => f.texts).join('\n');
 }
 
-/** Selects a drawn feature in the drawing list (to change its appearance) */
 export async function toggleFeatureInList(page: Page, featureId: string) {
   await page.locator(`girafe-drawing [id="f-select-${featureId}"]`).click();
 }
 
-/** Accepts the next GeoGirafe confirmation (gConfirm) */
+/** Accepts a gConfirm dialog */
 export async function confirmModal(page: Page) {
   await page.locator('girafe-modals button:visible', { hasText: /^(Yes|Ok)$/ }).first().click();
 }
 
-/** Sets the color of a vanilla-picker color picker button (e.g. #strokePicker of the drawing panel) */
+/** For vanilla-picker buttons */
 export async function pickColor(page: Page, host: string, buttonId: string, hex: string) {
   await page.locator(`${host} #${buttonId}`).click();
   const picker = page.locator(`${host} .picker_wrapper:visible`).first();
   const editor = picker.locator('.picker_editor input');
   await editor.fill(hex);
-  // Enter applies the color and closes the picker
   await editor.press('Enter');
   await expect(page.locator(`${host} .picker_wrapper:visible`)).toHaveCount(0);
 }
 
-/** Opens the right click menu of the map at a coordinate and clicks one of its entries */
 export async function contextMenuEntry(page: Page, coordinate: [number, number], entry: string) {
   const { x, y } = await mapCoordinateToPagePixel(page, coordinate);
   await page.mouse.click(x, y, { button: 'right' });
   await page.locator('.contextmenu .menu-entry:visible', { hasText: entry }).first().click();
 }
 
-/** Drags with the mouse from a coordinate to another one */
 export async function dragOnMap(page: Page, from: [number, number], to: [number, number], modifiers: string[] = []) {
   const a = await mapCoordinateToPagePixel(page, from);
   const b = await mapCoordinateToPagePixel(page, to);
-  // Hover first, so that the interactions detect the vertex or segment under the pointer
+  // Hover first so the interactions detect the vertex/segment under the pointer
   await page.mouse.move(a.x - 5, a.y - 5);
   await page.mouse.move(a.x, a.y, { steps: 3 });
   for (const key of modifiers) {
@@ -203,7 +189,6 @@ export async function dragOnMap(page: Page, from: [number, number], to: [number,
   }
 }
 
-/** Sets a fixed dimension (girafe-fixed-dimension) of the drawing panel */
 export async function setFixedDimension(page: Page, id: string, value: string, unit?: 'm' | 'km') {
   const component = page.locator(`girafe-drawing #${id}`);
   const input = component.locator('#fixedValue');
@@ -216,7 +201,7 @@ export async function setFixedDimension(page: Page, id: string, value: string, u
   }
 }
 
-/** Length of a LineString, perimeter segments of a Polygon, in map units (EPSG:2056 = meters) */
+/** In meters (EPSG:2056) */
 export function segmentLengths(coordinates: number[][]): number[] {
   const lengths: number[] = [];
   for (let i = 1; i < coordinates.length; i++) {
@@ -225,7 +210,6 @@ export function segmentLengths(coordinates: number[][]): number[] {
   return lengths;
 }
 
-/** The geometry of the OpenLayers feature of a drawing, as drawn on the map */
 export async function olGeometry(page: Page, featureId: string): Promise<any> {
   return page.evaluate((id) => {
     const map = (document as any).geogirafe.context.mapManager.getMap();

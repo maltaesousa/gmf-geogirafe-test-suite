@@ -27,7 +27,7 @@ async function expectSelectionWindowWith(page: Page, text: string) {
   await expect(page.locator('girafe-selection-window').getByText(text, { exact: true }).first()).toBeVisible();
 }
 
-/** Activates the demo point layer (not checked by default), to share a state different from the default one */
+/** Not active by default, so the shared state differs from the default */
 async function activateDemoLayer(page: Page) {
   await expandGroup(page, DEMO.group);
   await activateLayer(page, DEMO.layer);
@@ -127,7 +127,7 @@ test.describe('Permalink', () => {
   });
 
   test.describe('#135', () => {
-    // The secured layer is only visible to the admin, the permalink is built with it
+    // The secured layer is only visible to the admin
     test.use({ loggedIn: true });
     test('#135 Permalink with secured layers displays the login panel', async ({ page, browser }) => {
       let link = '';
@@ -137,8 +137,7 @@ test.describe('Permalink', () => {
         link = await longShareLink(page);
       });
       await test.step('Open the link logged out: a message says the layer cannot be added', async () => {
-        // With the service worker, like in a real browser: the GeoMapFish authentication is initialized
-        // (session check on load) before the shared state of the hash is read
+        // The service worker initializes the authentication before the hash is read
         const other = await openInNewContext(browser, link, undefined, { serviceWorkers: 'allow' }); // explicit, it's the point of the test
         await expect(
           other.locator('girafe-infobox .content > div.warning', { hasText: 'you do not have the rights' })
@@ -185,7 +184,7 @@ test.describe('Permalink', () => {
         await expectMapCenteredOn(page, [2535300, 1206630], 1);
         const popup = await tooltip.boundingBox();
         const map = await page.locator('girafe-map-2d').first().boundingBox();
-        // The bottom of the popup (its triangle) points to the center of the map
+        // The popup triangle points to the map center
         expect(Math.abs(popup!.x + popup!.width / 2 - (map!.x + map!.width / 2))).toBeLessThan(50);
         expect(Math.abs(popup!.y + popup!.height - (map!.y + map!.height / 2))).toBeLessThan(50);
       });

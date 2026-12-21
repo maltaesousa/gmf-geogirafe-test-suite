@@ -10,10 +10,7 @@ const OTHER_DOMAIN = 'https://other-site.localhost';
 const ICON = `${APP}/static-frontend/api/parking.png`;
 const [X, Y] = DEMO.seedPoint;
 
-/**
- * Serves, at origin/pw-api.html, a web page that includes the GeoGirafe API as documented in api.html,
- * with a <geogirafe-map> element with the given attributes.
- */
+/** Serves origin/pw-api.html, embedding the API as documented in api.html */
 async function openApiPage(context: BrowserContext, attributes: string, origin = APP, errors: string[] = []): Promise<Page> {
   const html = `<!doctype html><html><head>
     <script type="module" crossorigin src="${APP}/static-frontend/geogirafe-api.js"></script>
@@ -37,7 +34,6 @@ async function openApiPage(context: BrowserContext, attributes: string, origin =
 
 type MarkerInfo = { position: number[]; src: string; width?: number; anchorFraction?: number[]; loaded: boolean };
 
-/** The markers drawn on the map of the API */
 async function apiMarkers(page: Page): Promise<MarkerInfo[]> {
   return page.evaluate(() => {
     const map = (document.querySelector('geogirafe-map') as any).context.mapManager.getMap();
@@ -50,7 +46,7 @@ async function apiMarkers(page: Page): Promise<MarkerInfo[]> {
             position: feature.getGeometry().getCoordinates(),
             src: icon.getSrc(),
             width: icon.getWidth?.(),
-            // The anchor relative to the icon size (OpenLayers gives it in pixels of the original image)
+            // OpenLayers gives the anchor in pixels of the original image
             anchorFraction: icon.getAnchor?.() && icon.getSize?.() ? icon.getAnchor().map((a: number, i: number) => a / icon.getSize()[i]) : undefined,
             // ImageState.LOADED
             loaded: icon.getImageState() === 2
@@ -62,7 +58,6 @@ async function apiMarkers(page: Page): Promise<MarkerInfo[]> {
   });
 }
 
-/** Pixel position in the page of a map coordinate of the API map */
 async function apiPixel(page: Page, coordinate: number[]) {
   return page.evaluate((c) => {
     const element = document.querySelector('geogirafe-map') as any;
@@ -75,8 +70,7 @@ async function apiPixel(page: Page, coordinate: number[]) {
 
 const apiShadow = (page: Page) => page.locator('geogirafe-map');
 
-// The page of another domain is simulated by Playwright: disable the Chromium protection of the local network
-// (the geoportal runs on localhost), the CORS rules still apply
+// Cross-origin page simulated by Playwright: disable Chromium local network protection (CORS still applies)
 test.use({
   launchOptions: {
     args: [
@@ -88,13 +82,11 @@ test.use({
 
 test.describe('API', () => {
   test('#225 API markers from a text file', async ({ context }) => {
-    // Tab separated files: point, title, description, icon, size and offset
     const newFormat = [
       'point\ttitle\tdescription\ticon\ticonSize\ticonOffset',
       `${X},${Y}\tNew marker\tNew format description\t${ICON}\t32,32\t-16,-32`
     ].join('\n');
-    // Old (MapBS) format: the coordinates are in the reverse order, and the offset refers to the size of the
-    // original image (24x24): -12,-24 is the bottom center
+    // MapBS format: reversed coordinates, offset relative to the original 24x24 image
     const oldFormat = [
       'point\ttitle\tdescription\ticon\ticonSize\ticonOffset',
       `${Y + 500},${X + 500}\tOld marker\tOld format description\t${ICON}\t32,32\t-12,-24`
@@ -116,13 +108,13 @@ test.describe('API', () => {
         expect(marker.position).toEqual(position);
         expect(marker.src).toBe(ICON);
         expect(marker.width).toBe(32);
-        // offset -16,-32 for a 32x32 icon: anchored at the bottom center
+        // -16,-32 on a 32x32 icon: bottom center
         expect(marker.anchorFraction).toEqual([0.5, 1]);
         await expect.poll(async () => (await apiMarkers(page))[0].loaded, 'The icon is loaded').toBe(true);
       });
 
       await test.step(`2. Hover / click on the ${format} marker: a tooltip with title and description is shown`, async () => {
-        // The icon is anchored at its bottom center
+        // Anchored at the bottom center
         const { x, y } = await apiPixel(page, [...position]);
         await page.mouse.move(x, y - 10);
         await page.mouse.click(x, y - 10);
@@ -184,7 +176,7 @@ test.describe('API', () => {
       await expect(apiShadow(page).locator('girafe-map-2d #ol-map canvas').first()).toBeVisible({ timeout: 30_000 });
       await expect(apiShadow(page).locator('girafe-basemap')).toBeVisible();
       await expect.poll(async () => (await apiMarkers(page))[0]?.loaded, 'The marker icon is loaded').toBe(true);
-      // The styles of the API are applied (e.g. the zoom buttons of the map)
+      // The API styles are applied
       const zoomIn = apiShadow(page).locator('girafe-map-2d button[title="Zoom in"]');
       await expect(zoomIn).toBeVisible();
       expect(await zoomIn.evaluate((button) => getComputedStyle(button).position)).not.toBe('static');

@@ -13,7 +13,6 @@ import {
 /** A queryable layer of the federal WMS that covers Neuchâtel */
 const MUNICIPALITY_LAYER = 'Information about Municipality - CS';
 
-/** The local file layers of the layer tree */
 async function localLayers(page: Page) {
   return page.evaluate(() => {
     const result: { name: string; active: string; features: number; hasError: boolean; errorMessage?: string }[] = [];
@@ -36,11 +35,10 @@ async function localLayers(page: Page) {
   });
 }
 
-/** The OpenLayers style of the first feature of a local file layer */
 async function localFileStroke(page: Page, fileName: string) {
   return page.evaluate((name) => {
     const map = (document as any).geogirafe.context.mapManager.getMap();
-    // The features read from the KML keep their style
+    // KML features keep their own style
     for (const layer of map.getAllLayers()) {
       for (const feature of layer.getSource?.()?.getFeatures?.() ?? []) {
         if (feature.get('name') === 'pw kml line') {

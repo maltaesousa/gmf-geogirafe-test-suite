@@ -33,7 +33,7 @@ import { dropFileOnViewport, geojsonFile } from './support/external-data';
 import { expandGroup } from './support/layertree';
 
 const CENTER = DEMO.seedPoint;
-/** Resolution of 2 m/px: the map shows about 1.8 x 1.6 km around the center */
+/** m/px: the map shows about 1.8 x 1.6 km */
 const RESOLUTION = 2;
 
 const at = (dx: number, dy: number): [number, number] => [CENTER[0] + dx, CENTER[1] + dy];
@@ -58,7 +58,6 @@ async function olFeature(page: Page, id: string) {
   return feature!;
 }
 
-/** Waits for a download triggered by an action and returns its name and content */
 async function download(page: Page, action: () => Promise<void>) {
   const [file] = await Promise.all([page.waitForEvent('download'), action()]);
   const stream = await file.createReadStream();
@@ -194,7 +193,7 @@ test.describe('Drawing and measure', () => {
       const spec = JSON.parse((await specPromise).postData() ?? '{}');
       const geojsonLayers = spec.attributes.map.layers.filter((l: any) => l.type === 'geojson');
       expect(geojsonLayers.length, 'drawing layer printed').toBeGreaterThan(0);
-      // The arrow heads are printed as additional line features (2 arrows on each of the 2 segments)
+      // Arrow heads are exported as extra lines, 2 per segment
       const features = geojsonLayers.flatMap((l: any) => l.geoJson.features);
       expect(features.length, 'line + arrow heads').toBe(1 + 4);
     });
@@ -224,7 +223,7 @@ test.describe('Drawing and measure', () => {
             const last = await mapCoordinateToPagePixel(page, at(100, 400));
             await page.mouse.dblclick(last.x, last.y);
           } else {
-            // The last vertex is placed at the fixed length: the polygon is closed on its first vertex
+            // The last vertex is at the fixed length: close on the first one
             await page.mouse.click(a.x, a.y);
           }
           await expect.poll(async () => (await lastFeature(page))?.type).toBe(tool === 'line' ? SHAPE.Polyline : SHAPE.Polygon);
@@ -365,14 +364,14 @@ test.describe('Drawing and measure', () => {
         await drawShape(page, SHAPES[shape].tool, SHAPES[shape].coordinates);
         const { id } = await lastFeature(page);
         const before = JSON.stringify((await olGeometry(page, id)).coordinates);
-        // The shape entries of the menu are shown for a right click on the shape (inside a polygon)
+        // Shape menu entries need a right click inside the shape
         const target: Record<typeof shape, [number, number]> = {
           polygon: at(-150, -350),
           line: SHAPES.line.coordinates[1],
           rectangle: at(200, -300)
         };
         await contextMenuEntry(page, target[shape], 'Rotate/Scale Shape');
-        // The rotate handle of ol-ext Transform is drawn just outside the bottom right corner of the bounding box
+        // ol-ext Transform rotate handle: just outside the bottom right corner of the bbox
         const coordinates = SHAPES[shape].coordinates;
         const corner = await mapCoordinateToPagePixel(page, [
           Math.max(...coordinates.map((c) => c[0])),
@@ -588,7 +587,7 @@ test.describe('Drawing and measure', () => {
         await page.locator('girafe-drawing #measure-information').selectOption('full');
         const full = await measures();
         if (shape === 'circle') {
-          // The radius with simple, the radius and the azimuth with full
+          // Azimuth only with full
           expect(simple.join(' ')).not.toMatch(/°/);
           expect(full.join(' ')).toMatch(/°/);
         } else {
@@ -660,7 +659,7 @@ test.describe('Drawing and measure', () => {
         await treeItem(page, DEMO.layer).click();
         const snapButton = page.locator('girafe-tree-view button[tip="Snap to layer features"]:not(.hidden)').first();
         await expect(snapButton).toHaveCount(1);
-        // The snapping is active by default for a layer with a snapping configuration
+        // Active by default for layers with a snapping configuration
         await expect(snapButton).toHaveClass(/\bactive\b/);
       });
 

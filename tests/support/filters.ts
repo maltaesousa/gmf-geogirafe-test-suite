@@ -5,10 +5,7 @@ import { clickOnMap, DEMO, findTreeItems, patchConfig, patchThemes } from './hel
 export const POINT_LAYER = 'demo01_edit_point';
 export const STATE_VALUES = ['CLOSED', 'OPEN', 'UNKNOWN'];
 
-/**
- * Simulates the GeoMapFish admin configuration of the point layer (DEMO.layer): the enumerated attribute 'state'
- * and an alias on 'details'.
- */
+/** Simulates the GMF admin config of DEMO.layer */
 export async function simulateFilterConfiguration(
   context: BrowserContext,
   options: { enumeratedState?: boolean; detailsAlias?: string } = {}
@@ -31,7 +28,7 @@ export async function simulateFilterConfiguration(
     }
   });
   if (options.enumeratedState) {
-    // The GeoMapFish values service (/layers/<layer>/values/<attribute>) only works with the editable GeoMapFish layers
+    // The GMF values service only works with editable layers, so mock it
     test.info().annotations.push({
       type: 'simulated data',
       description: `filtering.gmfLayerMetadataUrl configured, values of state = ${STATE_VALUES.join(', ')}`
@@ -48,7 +45,6 @@ export async function simulateFilterConfiguration(
   }
 }
 
-/** Activates the demo layers without the demo data overlapping the test fixtures (no layer is active by default) */
 export async function activateDemoLayer(page: Page) {
   await activateDemoLayers(page);
   await expect
@@ -65,7 +61,6 @@ export function filterPanel(page: Page): Locator {
   return page.locator('girafe-advanced-filter');
 }
 
-/** Opens the advanced filter panel and selects the point layer in the first filter */
 export async function openFilterOnDemoLayer(page: Page) {
   await page.locator('button[tip="advanced-filter-panel"]').first().click();
   const panel = filterPanel(page);
@@ -73,7 +68,7 @@ export async function openFilterOnDemoLayer(page: Page) {
   await expect(lastCondition(page).locator('select[id^="attribute-select-"] option').nth(1)).toBeAttached();
 }
 
-/** The last (not applied) condition of the first filter */
+/** The not yet applied condition */
 export function lastCondition(page: Page): Locator {
   return filterPanel(page).locator('.filter-condition').last();
 }
@@ -96,7 +91,6 @@ export async function setCondition(
   }
 }
 
-/** Draws a rectangle with the drawing toolbar of the filter condition, between two map coordinates */
 export async function drawInCondition(page: Page, tool: 'Rectangle' | 'Polygon' | 'Circle', coordinates: [number, number][]) {
   await lastCondition(page).locator(`girafe-drawing-toolbar button[tip="${tool}"]`).click();
   for (let i = 0; i < coordinates.length; i++) {
@@ -115,7 +109,6 @@ export async function addCondition(page: Page) {
   await filterPanel(page).getByRole('button', { name: /Add condition/ }).click();
 }
 
-/** Square around a coordinate */
 export function squareAround(center: [number, number], halfSize: number): [number, number][] {
   return [
     [center[0] - halfSize, center[1] - halfSize],
@@ -123,10 +116,7 @@ export function squareAround(center: [number, number], halfSize: number): [numbe
   ];
 }
 
-/**
- * Clicks on a map coordinate to query the features (WFS GetFeature), returns the 'details' of the selected features.
- * The query takes the filters of the layers into account.
- */
+/** Returns the 'details' of the queried features */
 export async function queryDetailsAt(page: Page, coordinate: [number, number]): Promise<string[]> {
   await page.evaluate(() => {
     (document as any).geogirafe.state.selection.selectedFeatures = [];
@@ -140,7 +130,7 @@ export async function queryDetailsAt(page: Page, coordinate: [number, number]): 
     page.evaluate(() =>
       ((document as any).geogirafe.state.selection.selectedFeatures ?? []).map((f: any) => f.get('details') as string)
     );
-  // The selection is set after the response is parsed; it can stay empty (everything filtered out)
+  // The selection is set after parsing and may stay empty (all filtered out)
   await expect
     .poll(async () => (await details()).length, { timeout: 5_000 })
     .toBeGreaterThan(0)
@@ -148,7 +138,6 @@ export async function queryDetailsAt(page: Page, coordinate: [number, number]): 
   return details();
 }
 
-/** The filter of the point layer */
 export async function layerFilter(page: Page) {
   return page.evaluate((name) => {
     const layer = (document as any).geogirafe.context.layerManager.getTreeItemByLayerName(name);
@@ -156,7 +145,7 @@ export async function layerFilter(page: Page) {
   }, DEMO.layer);
 }
 
-/** The advanced filter button of the point layer in the layer tree (visible when an advanced filter is active) */
+/** Visible only when an advanced filter is active */
 export function advancedFilterTreeButton(page: Page): Locator {
   return page.locator('girafe-tree-view button[tip="Open advanced filter tool"]').first();
 }

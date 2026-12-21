@@ -3,7 +3,6 @@ import LZString from 'lz-string';
 import { baseURL } from '../../playwright.config';
 import { waitForMapRendered } from './helpers';
 
-/** Features currently selected (query result) */
 export async function selectedFeatures(page: Page): Promise<Record<string, unknown>[]> {
   return page.evaluate(() =>
     ((document as any).geogirafe.state.selection.selectedFeatures ?? []).map((feature: any) => {
@@ -15,7 +14,6 @@ export async function selectedFeatures(page: Page): Promise<Record<string, unkno
   );
 }
 
-/** The features drawn with the drawing tool */
 export async function drawnFeatures(page: Page): Promise<{ type: string }[]> {
   return page.evaluate(() =>
     ((document as any).geogirafe.state.extendedState.drawing?.features ?? []).map((feature: any) => ({
@@ -24,7 +22,7 @@ export async function drawnFeatures(page: Page): Promise<{ type: string }[]> {
   );
 }
 
-/** Active state of all the layers of the layer tree, by name */
+/** Keyed by tree path */
 export async function layerStates(page: Page): Promise<Record<string, string>> {
   return page.evaluate(() => {
     const states: Record<string, string> = {};
@@ -40,17 +38,12 @@ export async function layerStates(page: Page): Promise<Record<string, string>> {
   });
 }
 
-/** The long share link: the URL of the application with the whole state in the hash */
 export async function longShareLink(page: Page): Promise<string> {
   const hash = await page.evaluate(() => (document as any).geogirafe.context.shareManager.getStateToShare());
   return `${baseURL}#${hash}`;
 }
 
-/**
- * Rewrites a long share link, e.g. to build a link of a previous version.
- * The hash is LZString(LZString(state) + '-' + LZString(extendedState)), the states are JSON objects whose values
- * are the serialized JSON of each part of the state.
- */
+/** Hash = LZString(LZString(state) + '-' + LZString(extendedState)) */
 export function rewriteShareLink(link: string, mutate: (state: Record<string, string>) => void): string {
   const [base, hash] = link.split('#');
   const [state, extendedState] = LZString.decompressFromBase64(hash)!.split('-');
@@ -60,11 +53,7 @@ export function rewriteShareLink(link: string, mutate: (state: Record<string, st
   return `${base}#${newHash}`;
 }
 
-/**
- * Opens a URL in a new browser context, like a link opened by another user
- * (the application state is stored in the session storage of the tab).
- * The context doesn't inherit the options of playwright.config.ts: the service workers are allowed.
- */
+/** Like another user (state is per-tab). Doesn't inherit playwright.config.ts: service workers allowed */
 export async function openInNewContext(
   browser: Browser,
   url: string,
@@ -93,7 +82,6 @@ export async function openInNewContext(
   return page;
 }
 
-/** Generates the short link with the share panel, returns it */
 export async function generateShortLink(page: Page): Promise<string> {
   await page.locator('button[tip="share-panel"]').first().click();
   await page.locator('girafe-share #btn-copy-short').click();

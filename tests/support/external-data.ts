@@ -1,6 +1,5 @@
 import { Page } from '@playwright/test';
 
-/** Drops a file on the OpenLayers viewport, like a drag and drop from the desktop */
 export async function dropFileOnViewport(page: Page, fileName: string, mimeType: string, content: string) {
   const dataTransfer = await page.evaluateHandle(
     ([name, type, text]) => {
@@ -16,7 +15,7 @@ export async function dropFileOnViewport(page: Page, fileName: string, mimeType:
   await viewport.dispatchEvent('drop', { dataTransfer });
 }
 
-/** Points, line and polygon around the demo data, in WGS84 (the projection of GeoJSON, KML and GPX) */
+/** WGS84, near the demo data */
 export const NEUCHATEL = {
   point: [6.8859, 47.0487],
   line: [
@@ -44,7 +43,7 @@ export function geojsonFile(): string {
   });
 }
 
-/** A KML with a style: red line of width 4 */
+/** Red line, width 4 */
 export function kmlFile(): string {
   const coordinates = NEUCHATEL.line.map((c) => c.join(',')).join(' ');
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -69,7 +68,7 @@ export function gpxFile(): string {
 </gpx>`;
 }
 
-/** A GeoJSON with one feature inside and one feature outside of the map maximum extent (in America) */
+/** One feature inside, one outside the map max extent */
 export function partlyOutOfBoundsGeojsonFile(): string {
   return JSON.stringify({
     type: 'FeatureCollection',
@@ -80,5 +79,5 @@ export function partlyOutOfBoundsGeojsonFile(): string {
   });
 }
 
-/** WMS of the Swiss federal geoportal, allowed by the Content Security Policy */
+/** Allowed by the CSP */
 export const GEOADMIN_WMS = 'https://wms.geo.admin.ch/?lang=en';

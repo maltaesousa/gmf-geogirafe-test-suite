@@ -4,7 +4,7 @@ import { boundingBox, openApp, setSelectPreference } from './support/ui';
 
 const contextMenu = (page: import('@playwright/test').Page) => page.locator('.map-info-contextmenu').first();
 
-/** Parses the label "E 2,558,000.41 / N 1,210,997.52" of the coordinate component */
+/** Parses "E 2,558,000.41 / N 1,210,997.52" */
 function parseCoordinateLabel(label: string): [number, number] {
   const match = label.match(/E\s*([\d,.-]+)\s*\/\s*N\s*([\d,.-]+)/);
   expect(match, `Coordinate label "${label}"`).not.toBeNull();
@@ -53,7 +53,7 @@ test.describe('Mouse informations', () => {
         )
         .toBe('EPSG:4326');
       await waitForMapRendered(page);
-      // The seed point in WGS 84, at the center of the map
+      // Seed point in WGS 84
       const { x, y } = await mapCoordinateToPagePixel(page, [6.885904, 47.048692]);
       await page.mouse.move(x + 2, y + 2);
       await page.mouse.move(x, y);
@@ -73,11 +73,10 @@ test.describe('Mouse informations', () => {
       await expect(menu.locator('td[i18n="EPSG:4326"]')).toHaveText('WGS 84');
       const wgs84 = menu.locator('tr', { has: page.locator('td[i18n="EPSG:4326"]') }).locator('td').nth(1);
       const [lon, lat] = (await wgs84.textContent())!.split(',').map(Number);
-      // The seed point in WGS 84, as given by the OGC API - Features of QGIS Server
+      // Seed point in WGS 84, from the QGIS Server OGC API
       expect(lon).toBeCloseTo(6.885904, 3);
       expect(lat).toBeCloseTo(47.048692, 3);
       await expect(menu.locator('td[i18n="EPSG:4326-DMS"]')).toHaveText('WGS 84 DMS');
-      // The values can be copied
       await expect(menu.locator('button img[src*="content_copy"]').first()).toBeVisible();
     });
 
@@ -119,7 +118,7 @@ test.describe('Mouse informations', () => {
         await page.mouse.click(x, y, { button: 'right' });
         const menu = contextMenu(page);
         await expect(menu).toBeVisible();
-        // The visible content of the popup: the coordinates table and the close button (once positioned)
+        // The close button is positioned late
         for (const part of [menu.locator('table.custom-table'), menu.locator('button.contextmenu-closer')]) {
           await expect
             .poll(async () => {

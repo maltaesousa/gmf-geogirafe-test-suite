@@ -6,7 +6,7 @@ import { expandGroup } from './support/layertree';
 
 const CENTER = DEMO.seedPoint;
 
-/** Stroke color of the crosshair (a 4 points RegularShape on its own vector layer) */
+/** The crosshair is a RegularShape on its own vector layer */
 async function crosshairStrokeColor(page: Page) {
   return page.evaluate(() => {
     const map = (document as any).geogirafe.context.mapManager.getMap();

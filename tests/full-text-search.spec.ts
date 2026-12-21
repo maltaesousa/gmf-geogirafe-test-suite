@@ -14,7 +14,7 @@ import {
   searchResults
 } from './support/search';
 
-/** Layer of the simulated search entry without geometry: only in the theme demo (not in demo_bis) */
+/** Search entry without geometry; only in the demo theme, not demo_bis */
 const SEARCHED_LAYER = DEMO.mapserverLayer;
 
 async function removeAllLayers(page: import('@playwright/test').Page) {
@@ -48,7 +48,7 @@ test.describe('Full-text search', () => {
     await test.step('The map is centered on the searched coordinates', async () => {
       expect(centers['2600000 1200000'][0]).toBeCloseTo(2600000, -1);
       expect(centers['2600000 1200000'][1]).toBeCloseTo(1200000, -1);
-      // "47 7" and "7 47" are the same place (lat/lon in any order)
+      // Lat/lon in any order
       expect(centers['47 7'][0]).toBeCloseTo(centers['7 47'][0], -1);
       expect(centers['47 7'][1]).toBeCloseTo(centers['7 47'][1], -1);
       expect(Math.abs(centers['46.5 6.5'][1] - centers['47 7'][1])).toBeGreaterThan(10000);
@@ -160,7 +160,7 @@ test.describe('Full-text search', () => {
       });
       await test.step('Hover a search result: the object and its layer are previewed', async () => {
         await search(page, 'Parent');
-        // The search entry has the action add_layer demo06_edit_parent (see data/gmf_theme.sql)
+        // Its search entry has the action add_layer demo06_edit_parent
         await searchResult(page, DEMO.parentName).hover();
         await expect.poll(async () => (await searchResultLayer(page))?.count).toBe(1);
         await expect.poll(async () => (await layerTreeNames(page)).map((l) => l.name)).toContain(DEMO.parentLayer);

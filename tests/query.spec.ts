@@ -80,7 +80,7 @@ test.describe('Query', () => {
         await expect(link).toBeVisible();
         const [popup] = await Promise.all([context.waitForEvent('page'), link.click()]);
         expect(popup.url()).toContain('example.com');
-                // The map doesn't render in a background tab (requestAnimationFrame paused)
+        // The map doesn't render in a background tab
         await page.bringToFront();
       });
 

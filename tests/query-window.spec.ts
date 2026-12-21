@@ -147,7 +147,7 @@ test.describe('Query window', () => {
     test.beforeAll(async ({ playwright }) => {
       api = await adminRequest(playwright);
       await createFeature(api, 'demo01_edit_point', point([X, Y]), {
-        // Same origin, the Content Security Policy of the geoportal blocks the other origins
+        // Same origin: the geoportal CSP blocks the others
         details: 'pw-221 <iframe src="/static-frontend/about.json"></iframe>'
       });
     });
@@ -178,7 +178,7 @@ test.describe('Query window', () => {
 
     await test.step('1. Query a point feature', async () => {
       await querySeedPoint(page);
-      // Focus the point (the parent polygon is the other result)
+      // The parent polygon is the other result
       for (let i = 0; i < 2 && !(await focusedFeatureIds(page)).some((id) => id.startsWith('demo01')); i++) {
         await selectionWindow(page).locator('#next').click();
       }
@@ -194,7 +194,7 @@ test.describe('Query window', () => {
       const [popup] = await Promise.all([context.waitForEvent('page'), providers.last().click()]);
       expect(popup.url()).toContain('openstreetmap.org/directions');
       expect(popup.url()).toContain('47.0');
-              // The map doesn't render in a background tab (requestAnimationFrame paused)
+      // The map doesn't render in a background tab
         await page.bringToFront();
     });
   });

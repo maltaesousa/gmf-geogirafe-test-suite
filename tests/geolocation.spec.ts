@@ -2,13 +2,12 @@ import { Page } from '@playwright/test';
 import { test, expect } from './support/fixtures';
 import { centerMap, DEMO, getView } from './support/helpers';
 
-// The browser position: the seed point (EPSG:2056 2558000, 1211000) in WGS 84
+// The seed point in WGS 84
 test.use({
   permissions: ['geolocation'],
   geolocation: { longitude: 6.885904, latitude: 47.048692, accuracy: 20 }
 });
 
-/** The features of the geolocation overlay (position and accuracy) */
 async function geolocationFeatures(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const types: string[] = [];
@@ -36,7 +35,7 @@ test.describe('Geolocation', () => {
     const disable = page.locator('girafe-map-2d button[tip="Disable locate user"]');
 
     await test.step('Click on the geolocalisation button: the location is updated on the map with an overlay', async () => {
-      // The map starts centered on the seed point: move it away first
+      // The map starts centered on the seed point
       await centerMap(page, [DEMO.seedPoint[0] - 5000, DEMO.seedPoint[1] + 3000]);
       expect(await distanceToPosition(page)).toBeGreaterThan(50);
       await locate.click();
@@ -57,7 +56,7 @@ test.describe('Geolocation', () => {
     });
 
     await test.step('Close the tool: the map overlay is removed', async () => {
-      // The tool is closed with its own button ("Disable locate user")
+      // Closed with its own button
       await disable.click();
       await expect.poll(() => geolocationFeatures(page)).toEqual([]);
       await expect(disable).toBeHidden();

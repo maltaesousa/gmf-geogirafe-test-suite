@@ -3,10 +3,6 @@ import { baseURL } from '../../playwright.config';
 import { activateDemoLayers } from './demo';
 import { centerMap, clickOnMap, DEMO, mapCoordinateToPagePixel, patchConfig } from './helpers';
 
-/**
- * Activates the demo layers (not active at startup for anonymous users) without the demo data overlapping the
- * test fixtures, see activateDemoLayers
- */
 export async function activateDemoLayer(page: Page, overlapping?: string[]) {
   await activateDemoLayers(page, overlapping);
 }
@@ -22,11 +18,7 @@ export async function selectedFeatures(page: Page): Promise<SelectedFeature[]> {
   );
 }
 
-/**
- * Query by a click on the map, retried until the selection has the expected number of features.
- * Each click waits for its own result: a new click while a query is running gives a second result later, which
- * resets the result window.
- */
+/** Retried; each click waits for its result, else a late result resets the window */
 export async function queryAt(page: Page, coordinate: [number, number], resolution = 2, expectedCount?: number) {
   await centerMap(page, coordinate, resolution);
   await expect(async () => {
@@ -40,7 +32,7 @@ export async function queryAt(page: Page, coordinate: [number, number], resoluti
   }).toPass({ timeout: 30_000 });
 }
 
-/** The seed point is inside the parent polygon: a query there gives 2 features of 2 layers (the point and its parent) */
+/** Returns the point and its parent polygon */
 export async function querySeedPoint(page: Page) {
   await queryAt(page, DEMO.seedPoint, 2, 2);
 }
@@ -53,14 +45,12 @@ export function selectionGrid(page: Page) {
   return page.locator('girafe-selection-grid #panel');
 }
 
-/** Show the query results in the grid instead of the window */
 export async function useSelectionGrid(context: BrowserContext) {
   await patchConfig(context, (config) => {
     config.interface = { ...(config.interface ?? {}), defaultSelectionComponent: 'grid' };
   });
 }
 
-/** Draws a rectangle with the selection tool (two clicks, Draw interaction with createBox) */
 export async function drawSelectionRectangle(page: Page, min: [number, number], max: [number, number]) {
   await page.locator('girafe-selection-tool button#rectangle').click();
   const start = await mapCoordinateToPagePixel(page, min);
@@ -70,7 +60,7 @@ export async function drawSelectionRectangle(page: Page, min: [number, number], 
   await page.mouse.click(end.x, end.y);
 }
 
-/** Ids of the features of the selection layer of the map that are drawn (style function not empty) */
+/** Features whose style function isn't empty */
 export async function styledSelectedFeatureIds(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const map2d = document.querySelector('girafe-map-2d') as any;
@@ -84,7 +74,6 @@ export async function styledSelectedFeatureIds(page: Page): Promise<string[]> {
   });
 }
 
-/** API context with the admin basic auth, to create test features through the OGC API - Features */
 export async function adminRequest(playwright: { request: { newContext: (options: any) => Promise<APIRequestContext> } }) {
   return playwright.request.newContext({
     baseURL,
@@ -97,10 +86,7 @@ export async function setLanguage(page: Page, language: string) {
   await page.evaluate((l) => ((document as any).geogirafe.state.language = l), language);
 }
 
-/**
- * Drops a file on the map. The OpenLayers DragAndDrop interaction listens on the map viewport
- * (inside the girafe-map-2d component), the events must be dispatched there.
- */
+/** The OL DragAndDrop interaction listens on the viewport */
 export async function dropFileOnMapViewport(page: Page, fileName: string, mimeType: string, content: string) {
   const dataTransfer = await page.evaluateHandle(
     ([name, type, text]) => {

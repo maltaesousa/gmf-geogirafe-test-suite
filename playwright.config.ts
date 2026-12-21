@@ -1,8 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
-// app.localhost is resolved by the browsers but not by Node on Windows
+// Resolves app.localhost in Node on Windows
 import { BROWSER_ARGS } from './tests/support/localhost-dns';
 
-// URL of the geoportal installed by install.ps1
 export const baseURL = process.env.GMF_URL ?? 'https://app.localhost:5757/';
 
 export default defineConfig({
@@ -10,7 +9,7 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: 0,
-  // The geoportal runs on the local Docker Desktop, keep the load reasonable
+  // Keep the load on local Docker Desktop reasonable
   workers: 4,
   timeout: 60_000,
   expect: { timeout: 10_000 },
@@ -24,8 +23,7 @@ export default defineConfig({
     viewport: { width: 1600, height: 900 },
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
-    // The requests of a service worker are not routed by Playwright (patchConfig, patchThemes, loggedIn).
-    // The GeoGirafe login needs it: use { serviceWorkers: 'allow' } in these tests.
+    // Service worker requests bypass Playwright routes; the login tests need { serviceWorkers: 'allow' }
     serviceWorkers: 'block',
     launchOptions: { args: BROWSER_ARGS }
   },

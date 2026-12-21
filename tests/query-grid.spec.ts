@@ -35,7 +35,7 @@ async function columnValues(page: Page, field: string) {
 }
 
 test.describe('Query grid', () => {
-  // The test points are shared (beforeAll): in parallel, each worker would delete and create them again
+  // Shared test points: parallel workers would recreate them
   test.describe.configure({ mode: 'default', timeout: 180_000 });
 
   let api: APIRequestContext;
@@ -60,7 +60,6 @@ test.describe('Query grid', () => {
     await useSelectionGrid(context);
   });
 
-  /** Selects the 3 test points with the rectangle of the selection tool */
   async function selectTestPoints(page: Page) {
     // The parent polygon covers the test points
     await activateDemoLayer(page, [...DEMO.overlappingLayers, DEMO.parentLayer]);

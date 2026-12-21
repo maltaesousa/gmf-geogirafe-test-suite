@@ -4,7 +4,7 @@ import { DEMO } from './support/helpers';
 import { baseURL } from '../playwright.config';
 import { activateLayer, basicAuthInBrowser, deactivateLayer, expandGroup, reloadApp } from './support/layertree';
 
-// demo_private (only for role_admin) has the disclaimer metadata, demo_mapserver (public, same group) has none
+// Only demo_private (role_admin) has the disclaimer, not demo_mapserver (public, same group)
 test.use({ loggedIn: true });
 test.beforeEach(async ({ context, page }) => {
   await basicAuthInBrowser(context, baseURL);

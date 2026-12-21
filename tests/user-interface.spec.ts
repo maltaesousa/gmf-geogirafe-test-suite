@@ -137,7 +137,6 @@ test.describe('User interface', () => {
     await expect(about.locator('[i18n="Build"]')).toBeVisible();
     await expect(about.locator('[i18n="Date"]')).toBeVisible();
     await expect(about.locator('a', { hasText: 'https://doc.geogirafe.org' })).toBeVisible();
-    // The values are displayed, e.g. the version number
     await expect(about.locator('.list').first()).toContainText(/Version\s*:\s*\d+\.\d+/);
   });
 
@@ -233,7 +232,6 @@ test.describe('User interface', () => {
       await rightPanel.locator('#close').click();
       await expect(rightPanel).toBeHidden();
       leftWidth = (await boundingBox(leftPanel)).width;
-      // The handle of the left panel collapses it with a double click
       await leftPanel.locator('#gutter').dblclick();
       await expect.poll(async () => (await boundingBox(leftPanel)).width).toBeLessThan(50);
     });
@@ -457,7 +455,7 @@ test.describe('User interface', () => {
     });
 
     await test.step('Reduce the window size: the button bar collapses into a menu button', async () => {
-      // The button bar collapses on screens with a small height
+      // Collapses on small heights
       await page.setViewportSize({ width: 1200, height: 600 });
       const toggle = page.locator('#buttonbar-toggle');
       await expect(toggle).toBeVisible();

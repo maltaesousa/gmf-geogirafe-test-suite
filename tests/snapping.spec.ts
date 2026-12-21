@@ -7,7 +7,7 @@ import { dropFileOnViewport, kmlFile, NEUCHATEL } from './support/external-data'
 const CENTER = DEMO.seedPoint;
 const at = (dx: number, dy: number): [number, number] => [CENTER[0] + dx, CENTER[1] + dy];
 
-/** Draws a line, the vertices are given in pixels relative to map coordinates (offsets simulate an imprecise pointer) */
+/** Offsets, in pixels, simulate an imprecise pointer */
 async function drawLine(page: Page, vertices: { coordinate: [number, number]; offset?: [number, number] }[]) {
   const count = (await drawnFeatures(page)).length;
   await selectDrawingTool(page, 'line');
@@ -27,7 +27,6 @@ async function drawLine(page: Page, vertices: { coordinate: [number, number]; of
   return features[features.length - 1].geojson.geometry.coordinates as number[][];
 }
 
-/** Distance from a point to a segment */
 function distanceToSegment(p: number[], a: number[], b: number[]) {
   const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
   const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy)));
@@ -57,7 +56,7 @@ test.describe('Snapping', () => {
     await test.step('5-6. Import a KML and repeat on a line of the KML file', async () => {
       await dropFileOnViewport(page, 'pw.kml', 'application/vnd.google-earth.kml+xml', kmlFile());
       await expect(treeItem(page, 'pw.kml')).toBeVisible();
-      // Vertices of the KML line, in the map projection
+      // In the map projection
       const kmlVertices: number[][] = await page.evaluate((lonLats) => {
         const map = (document as any).geogirafe.context.mapManager.getMap();
         for (const layer of map.getAllLayers()) {

@@ -2,7 +2,7 @@ import { APIRequestContext, expect, Page } from '@playwright/test';
 import { OAPIF_URL, treeItem, DEMO } from './helpers';
 import { expandGroup } from './layertree';
 
-/** Geometry in WGS84 (the CRS of the OAPIF GeoJSON) from EPSG:2056 coordinates */
+/** EPSG:2056 in, WGS84 out (OAPIF GeoJSON CRS) */
 export function point(c: [number, number]): OapifGeometry {
   return { type: 'Point', coordinates: lv95ToWgs84(c) };
 }
@@ -13,7 +13,7 @@ export function polygon(cs: [number, number][]): OapifGeometry {
   return { type: 'Polygon', coordinates: [[...cs, cs[0]].map(lv95ToWgs84)] };
 }
 
-/** Converts EPSG:2056 to WGS84 (approximation, good to a few meters), the CRS of the OAPIF GeoJSON */
+/** Approximation, accurate to a few meters */
 export function lv95ToWgs84([e, n]: number[]): [number, number] {
   const y = (e - 2600000) / 1000000;
   const x = (n - 1200000) / 1000000;
@@ -26,20 +26,19 @@ export function lv95ToWgs84([e, n]: number[]): [number, number] {
 
 export type OapifGeometry = { type: string; coordinates: any };
 
-/** Creates a feature through the OGC API - Features (with basic auth), returns its id */
+/** Returns the id of the created feature */
 export async function createFeature(
   request: APIRequestContext,
   collection: string,
   geometry: OapifGeometry,
   properties: Record<string, unknown>
 ) {
-  // The id is given by the database (sequence), read from the Location header of the response
+  // The id comes from a DB sequence, read it from the Location header
   const response = await request.post(`${OAPIF_URL}/collections/${collection}/items`, {
     headers: { 'Content-Type': 'application/geo+json' },
     data: { type: 'Feature', geometry, properties }
   });
   expect(response.status(), `Create a feature in ${collection}: ${await response.text()}`).toBe(201);
-  // Location: .../collections/<collection>/items/<id>
   const id = Number(response.headers()['location']?.split('/').pop());
   expect(id, `Id of the created feature (Location: ${response.headers()['location']})`).toBeGreaterThan(0);
   return id;
@@ -50,7 +49,6 @@ export async function getFeature(request: APIRequestContext, collection: string,
   return response.ok() ? response.json() : null;
 }
 
-/** The features of a collection whose details start with the given prefix */
 export async function findFeatures(request: APIRequestContext, collection: string, detailsPrefix: string) {
   const response = await request.get(`${OAPIF_URL}/collections/${collection}/items?f=json&limit=1000`);
   expect(response.ok(), `GET ${collection} items: ${response.status()}`).toBe(true);
@@ -62,7 +60,6 @@ export async function deleteFeature(request: APIRequestContext, collection: stri
   await request.delete(`${OAPIF_URL}/collections/${collection}/items/${id}`);
 }
 
-/** Removes all the features created by the tests (details starting with pw-) */
 export async function deleteTestFeatures(request: APIRequestContext, collections: string[], prefix = 'pw-') {
   for (const collection of collections) {
     const features = await findFeatures(request, collection, prefix).catch(() => []);
@@ -80,17 +77,13 @@ export const EDIT_COLLECTIONS = [
   'demo05_edit_multipolygon'
 ];
 
-/**
- * A free area for the test features: far from the seed point and from the features of data/demo.sql
- * (polygon 7 of demo03_edit_polygon covers 2554557-2571276 / 1208299-1229951)
- */
+/** Free of demo features */
 export const TEST_AREA = { center: [2563000, 1199000] as [number, number], resolution: 2 };
 
 export function editPanel(page: Page) {
   return page.locator('girafe-edit');
 }
 
-/** Opens the editing panel from the layertree edit button of DEMO.layer (its group is expanded first) */
 export async function openEditPanel(page: Page) {
   await expandGroup(page, DEMO.group);
   await treeItem(page, DEMO.layer).hover();
@@ -98,18 +91,15 @@ export async function openEditPanel(page: Page) {
   await expect(editPanel(page).locator('#layer-selector')).toBeVisible();
 }
 
-/** Selects the collection to edit in the editing panel */
 export async function selectEditLayer(page: Page, collection: string) {
   await editPanel(page).locator('#layer-selector').selectOption(collection);
 }
 
-/** Opens the editing panel, then selects a collection */
 export async function startEditing(page: Page, collection: string) {
   await openEditPanel(page);
   await selectEditLayer(page, collection);
 }
 
-/** A field of the attribute form, by the name of the schema property */
 export function formField(page: Page, name: string) {
   return page.locator(`girafe-edit-form #form-${name}`);
 }
@@ -118,5 +108,4 @@ export function editButton(page: Page, text: string) {
   return editPanel(page).locator('button', { hasText: text }).first();
 }
 
-/** Basic auth of the admin user on the requests to the geoportal (see the loggedIn fixture option) */
 export const ADMIN_BASIC_AUTH = { loggedIn: true };

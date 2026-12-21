@@ -21,12 +21,12 @@ import {
   wmsLayersOnMap
 } from './support/layertree';
 
-/** Resolution of the map where the demo layers are drawn with details */
+/** Demo layers are drawn with details */
 const DETAIL_RESOLUTION = 1;
-/** Max resolution set on DEMO.layer to test the out of resolution behaviors, the start resolution is ~11 */
+/** Set on DEMO.layer; the start resolution is ~11 */
 const MAX_RESOLUTION = 2;
 
-/** Expands the legend of a layer if it is not expanded (activating a layer can expand its legend) */
+/** Activating a layer can already expand its legend */
 async function showLegend(page: import('@playwright/test').Page, name: string) {
   if (!(await layerState<boolean>(page, name, 'isLegendExpanded'))) {
     await clickTreeButton(page, name, 'Toggle legend');
@@ -552,7 +552,7 @@ test.describe('Layertree', () => {
 });
 
 test.describe('Layertree (logged in)', () => {
-  // A second layer of the (non-mixed) group of DEMO.layer, the layer names are the WMS layer names
+  // Same non-mixed group as DEMO.layer
   const LINE = DEMO.layers[1];
   test.use({ loggedIn: true });
   test.beforeEach(async ({ context, page }) => {

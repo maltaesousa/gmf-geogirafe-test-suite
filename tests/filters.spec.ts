@@ -18,7 +18,7 @@ import {
 } from './support/filters';
 
 const SEED = DEMO.seedPoint;
-/** A place without demo point, 1 km east of the seed point */
+/** No demo point there */
 const ELSEWHERE: [number, number] = [SEED[0] + 1000, SEED[1]];
 
 test.describe('Filters', () => {
@@ -83,7 +83,7 @@ test.describe('Filters', () => {
       await setCondition(page, { attribute: 'state', operator: 'in' });
       await expect(lastCondition(page).locator('ul.value-choices label')).toHaveText(['CLOSED', 'OPEN', 'UNKNOWN']);
     });
-    // The seed point is in the state DEMO.seedPointState (UNKNOWN)
+    // The seed point is UNKNOWN
     await test.step('Select values and apply: only the features of these types are displayed', async () => {
       await setCondition(page, { attribute: 'state', operator: 'in', choices: ['CLOSED', 'OPEN'] });
       await applyCondition(page);

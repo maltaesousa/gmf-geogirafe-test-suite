@@ -4,11 +4,11 @@ import { baseURL } from '../playwright.config';
 import { DEMO, findTreeItems, patchThemes, waitForMapRendered } from './support/helpers';
 import { isLayerActive, layerProperty } from './support/ui';
 
-// Mobile device emulation, with Chromium
+// Without defaultBrowserType, to stay on Chromium
 const { defaultBrowserType: _browser, ...pixel7 } = devices['Pixel 7'];
 test.use({ ...pixel7, locale: 'en-US' });
 
-/** Opens a page of the application, the onboarding tour marked as done for the desktop and mobile interfaces */
+/** The onboarding tour is marked as done */
 async function openPage(context: BrowserContext, path: string): Promise<Page> {
   const page = await context.newPage();
   await page.addInitScript((url) => {
@@ -45,7 +45,7 @@ test.describe('Mobile', () => {
   });
 
   test('#246 Share on mobile', async ({ context }) => {
-    // Records the calls to the OS share dialog (navigator.share)
+    // Records navigator.share calls
     await context.addInitScript(() => {
       (window as any).__shared = [];
       (navigator as any).share = async (data: ShareData) => {
@@ -96,7 +96,7 @@ test.describe('Mobile', () => {
         await expect(themes.locator('button.gg-tab', { hasText: tab })).toBeVisible();
       }
       expect(await page.evaluate(() => (document as any).geogirafe.state.interface.swipeupPanelMode)).toBe('half');
-      // The top of the panel content (the tabs) is in the middle of the screen
+      // The tabs are in the middle of the screen
       const viewport = page.viewportSize()!;
       const tabsTop = async () => (await themes.locator('button.gg-tab').first().boundingBox())!.y / viewport.height;
       // Once the opening animation is finished
@@ -121,17 +121,17 @@ test.describe('Mobile', () => {
     });
 
     await test.step('Search for a layer: it is added to the layer tree', async () => {
-      // Start from an empty selection (there is no button to remove all the layers on mobile)
+      // No button to remove all the layers on mobile
       await page.evaluate(() => {
         (document as any).geogirafe.state.layers.layersList = [];
       });
       await expect.poll(() => layerProperty(page, DEMO.layer, 'name')).toBeUndefined();
       await page.locator('girafe-swipe-up-panel img.close-button').dispatchEvent('pointerdown');
-      // Close the messages (e.g. the edit service error, see Editing #188), they are displayed over the search results
+      // Messages are displayed over the search results
       for (const close of await page.locator('girafe-infobox button[tip="Close message"]').all()) {
         await close.click();
       }
-      // Search entry without geometry, with the action add_group demo_edit_layers (see data/gmf_theme.sql)
+      // Search entry without geometry, with an add_group action
       await page.locator('girafe-search input#search').fill(`Group ${DEMO.group}`);
       await page.locator('girafe-search .result', { hasText: `Group ${DEMO.group}` }).first().click();
       await expect.poll(() => layerProperty(page, DEMO.layer, 'name')).toBe(DEMO.layer);

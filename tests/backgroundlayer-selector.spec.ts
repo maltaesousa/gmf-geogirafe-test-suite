@@ -14,7 +14,7 @@ async function activeBasemapNames(page: Page): Promise<string[]> {
   );
 }
 
-/** Names of the active layers (leaves) of the layer tree */
+/** Leaves only */
 async function activeTreeLayers(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const flat = (l: any): any[] => [l, ...(l.children ?? []).flatMap(flat)];
@@ -25,11 +25,7 @@ async function activeTreeLayers(page: Page): Promise<string[]> {
   });
 }
 
-/**
- * The visible WMS layers of the OpenLayers map, with the state of their current image: 'loaded', or 'error' when
- * the server refused the GetMap (nothing is drawn). A screenshot comparison can't tell, the vector tiles
- * background is never rendered twice the same.
- */
+/** 'error' when the GetMap was refused: screenshots can't tell, the vector tiles never render identically */
 async function wmsImagesOnMap(page: Page): Promise<{ layers: string; image: string }[]> {
   await waitForMapRendered(page, 15_000);
   return page.evaluate(() => {
@@ -54,7 +50,7 @@ async function wmsImagesOnMap(page: Page): Promise<{ layers: string; image: stri
   });
 }
 
-/** Number of non transparent pixels drawn by the layers of the map */
+/** Non-transparent pixels */
 async function drawnPixels(page: Page): Promise<number> {
   return page.evaluate(() => {
     let count = 0;
@@ -103,7 +99,7 @@ test.describe('Backgroundlayer selector', () => {
     });
   });
 
-  // The WMS layer of MapServer is only published in EPSG:2056, like in production: a GetMap in EPSG:3857 fails
+  // The MapServer WMS is only published in EPSG:2056 (as in production): a GetMap in EPSG:3857 fails
   test('Layers stay visible with the Swisstopo vector tiles background', async ({ page }) => {
     let treeLayers: string[] = [];
     let wmsLayers: string[] = [];

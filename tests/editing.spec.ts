@@ -42,22 +42,20 @@ async function dragOnMap(page: Page, from: [number, number], to: [number, number
   await page.mouse.up();
 }
 
-/** Selects with a click on the map the feature at the given coordinate, the attribute form opens */
 async function selectFeatureOnMap(page: Page, coordinate: [number, number]) {
-  // The features of the edited collection are loaded by extent (bbox strategy) after the map moved
+  // Bbox strategy: features load only after the map moved
   await expect(async () => {
     await clickOnMap(page, coordinate);
     await expect(page.locator('girafe-edit-form .attribute-form')).toBeVisible({ timeout: 2000 });
   }).toPass({ timeout: 20_000 });
 }
 
-/** The Edit layer button of DEMO.layer, to start and stop editing */
 async function toggleEditButtonInTree(page: Page) {
   await treeItem(page, DEMO.layer).hover();
   await page.locator('girafe-tree-view button[tip="Edit layer"]').first().click();
 }
 
-/** Longitude/latitude of a point feature read through the API */
+/** [lon, lat] read through the API */
 async function apiPoint(request: any, collection: string, id: number) {
   const feature = await getFeature(request, collection, id);
   return feature?.geometry?.coordinates as [number, number] | undefined;
@@ -97,8 +95,7 @@ test.describe('Editing - services', () => {
 });
 
 test.describe('Editing', () => {
-  // One test after the other in the same worker: the tests create and select features in the same area.
-  // Not 'serial': a failed test doesn't skip the next ones.
+  // Tests share the same area so run sequentially; not 'serial' so a failure doesn't skip the rest
   test.describe.configure({ mode: 'default', timeout: 180_000 });
 
   test.afterEach(async ({ request }) => {
@@ -243,7 +240,7 @@ test.describe('Editing', () => {
 
     await test.step('3. Stop editing -> the layer is not editable any more', async () => {
       await toggleEditButtonInTree(page);
-      // The layer selector stays in the DOM, the panel is hidden
+      // The layer selector stays in the DOM
       await expect(editPanel(page).locator('#layer-selector')).toBeHidden();
       await clickOnMap(page, [X, Y]);
       await expect(page.locator('girafe-edit-form .attribute-form')).toHaveCount(0);
@@ -378,7 +375,7 @@ test.describe('Editing', () => {
     });
 
     await test.step('4. Enter wrong values -> the field shows an error and the save button is deactivated', async () => {
-      // code: 3 upper case letters (pattern ^[A-Z]{3}$ of the schema)
+      // Schema pattern ^[A-Z]{3}$
       await formField(page, 'code').fill('a1');
       await formField(page, 'code').blur();
       await expect(page.locator('girafe-edit-form .validation-error').first()).toBeVisible();
@@ -413,7 +410,7 @@ test.describe('Editing', () => {
     });
 
     await test.step('2. Invalid values -> an error message is displayed and the feature cannot be saved', async () => {
-      // Typed with the keyboard: the form validates the fields on keyup and change
+      // Typed: the form validates on keyup and change
       await formField(page, 'details').click();
       await page.keyboard.press('Control+A');
       await page.keyboard.press('Backspace');
@@ -460,7 +457,7 @@ test.describe('Editing', () => {
     });
 
     await test.step('2. Start editing -> the user is prompted to switch the map CRS', async () => {
-      // The prompt opens with the panel, the layer selector is disabled until it is answered
+      // The layer selector is disabled until the prompt is answered
       await openEditPanel(page);
       await expect(modal(page)).toContainText('Please switch the map to the layer coordinate system');
       await modal(page).locator('button', { hasText: 'Ok, switch' }).click();

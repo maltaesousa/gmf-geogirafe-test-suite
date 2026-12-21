@@ -7,7 +7,7 @@ import { expandGroup } from './support/layertree';
 // Cesium needs time to load
 test.setTimeout(120_000);
 
-/** Terrain and imagery of swisstopo, as in production (not in the default configuration of the demo) */
+/** As in production, not in the demo configuration */
 async function useSwissTerrain(context: BrowserContext) {
   test.info().annotations.push({ type: 'configuration', description: 'map3d with the swisstopo terrain and imagery' });
   await patchConfig(context, (config) => {
@@ -24,7 +24,6 @@ async function useSwissTerrain(context: BrowserContext) {
   });
 }
 
-/** Displays the 2D map and the 3D map side by side, with the layout panel */
 async function show2dAnd3d(page: Page) {
   await openPanel(page, 'layout-panel');
   await page.locator('girafe-layout button[tip="2x1"]').click();
@@ -48,7 +47,6 @@ async function cameraPosition(page: Page): Promise<CameraPosition> {
   });
 }
 
-/** The WMS layers names of the Cesium imagery layers */
 async function cesiumWmsLayers(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const layers = (document.querySelector('girafe-map-3d') as any).globe.scene.imageryLayers;
@@ -63,7 +61,7 @@ async function cesiumWmsLayers(page: Page): Promise<string[]> {
   });
 }
 
-/** The texts of the labels of the 3D view: drawing in progress (entities) and drawn features (label primitives) */
+/** Entities while drawing, label primitives once drawn */
 async function cesiumDrawingLabels(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const map3d = (document.querySelector('girafe-map-3d') as any);
@@ -89,7 +87,7 @@ async function cesiumDrawingLabels(page: Page): Promise<string[]> {
   });
 }
 
-/** Clicks on the 3D map, relative to its center, in pixels */
+/** dx, dy: pixels from the center */
 async function clickOn3d(page: Page, dx: number, dy: number, clickCount = 1) {
   const box = await boundingBox(page.locator('girafe-map-3d'));
   await page.mouse.click(box.x + box.width / 2 + dx, box.y + box.height / 2 + dy, { clickCount });
@@ -138,11 +136,10 @@ test.describe('3D', () => {
     await test.step('Move the 2D map: the 3D view follows', async () => {
       const before = await cameraPosition(page);
       const { center } = await getView(page);
-      // 2 km to the east
       await centerMap(page, [center[0] + 2000, center[1]]);
       await expect.poll(async () => (await cameraPosition(page)).longitude - before.longitude).toBeGreaterThan(0.0003);
       const after = await cameraPosition(page);
-      // 2 km at the latitude of Neuchâtel: about 0.00046 rad
+      // 2 km at Neuchâtel's latitude: ~0.00046 rad
       expect(after.longitude - before.longitude).toBeLessThan(0.0006);
       expect(Math.abs(after.latitude - before.latitude)).toBeLessThan(0.0001);
     });
@@ -172,7 +169,7 @@ test.describe('3D', () => {
       await expandGroup(page, DEMO.group);
       await treeItem(page, DEMO.layer).click();
       await expect.poll(() => cesiumWmsLayers(page)).toEqual([expect.stringContaining('demo01_edit_point')]);
-      // GetMap requests of the 3D map (in EPSG:4326 or EPSG:3857, the 2D map is in EPSG:2056)
+      // Only the 3D map requests EPSG:4326 or 3857
       await expect.poll(() => wmsRequests.filter((url) => /(CRS|SRS)=EPSG(%3A|:)(4326|3857)/i.test(url)).length).toBeGreaterThan(0);
     });
 

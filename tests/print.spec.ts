@@ -37,18 +37,17 @@ async function openPrintPanel(page: Page) {
   await expect(page.locator('girafe-print #layout option')).toHaveCount(2);
 }
 
-/** Clicks on Print and returns the print spec sent to the print proxy */
+/** @returns the print spec sent to the print proxy */
 async function print(page: Page): Promise<any> {
   const request: Promise<Request> = page.waitForRequest((r) => /printproxy\/report\.\w+$/.test(r.url()));
   await page.locator('girafe-print #export-pdf').click();
   return JSON.parse((await request).postData() ?? '{}');
 }
 
-/** Waits until the last print of the list is done, and returns the downloaded file */
 async function downloadLastPrint(page: Page) {
   const item = page.locator('girafe-print #print-list .print-item').last();
   await expect(item.locator('img[src*="download.svg"]')).toBeVisible({ timeout: 60_000 });
-  // The PDF is opened in a new tab: GET printproxy/report/<ref>
+  // The PDF opens in a new tab
   const [report] = await Promise.all([
     page.context().waitForEvent('request', (r) => /printproxy\/report\/[^/]+$/.test(r.url())),
     item.locator('button.container').click()
@@ -250,7 +249,7 @@ test.describe('Print', () => {
   test.describe('#150 Print with filters', () => {
     test('#150 Print with filters', async ({ page }) => {
       await test.step('1. Use a filter on a layer', async () => {
-        // Only this layer of the group is active (the filter of a group needs identical attributes)
+        // A group filter needs identical attributes, so only this layer is active
         await expandDemoGroup(page);
         await activateLayer(page, DEMO.parentLayer);
         await treeItem(page, DEMO.parentLayer).hover();
@@ -341,7 +340,7 @@ test.describe('Print', () => {
   });
 });
 
-// Tests with a patched configuration: the page must be loaded after the patch
+// Patched configuration: load the page after the patch
 test.describe('Print', () => {
   test.describe('#143 Print scale with a custom value', () => {
     test.beforeEach(async ({ context }) => {
