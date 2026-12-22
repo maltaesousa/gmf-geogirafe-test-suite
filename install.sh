@@ -5,7 +5,8 @@
 # 1. Downloads install.sh from https://github.com/geomapfish/getting_started and runs it,
 #    the answers to its questions are read from .env (the defaults of install.sh are used otherwise).
 # 2. Configures the project: https://app.localhost:5757, BASICAUTH=True, QGIS Server with
-#    data/gmf_project.qgs, MapServer layers of setup/mapserver (only in EPSG:2056, like in production),
+#    data/gmf_project.qgs and gmf_project_bis.qgs, MapServer layers of setup/mapserver (only in EPSG:2056,
+#    like in production),
 #    demo data and GeoMapFish admin configuration from data/*.sql,
 #    pgAdmin on the database at https://app.localhost:5757/pg_admin,
 #    HTTPS certificate signed by a local CA, added to the NSS databases of the current user (Chrome, Chromium,
@@ -160,6 +161,8 @@ set_env_value env.default BASICAUTH True
 
 # QGIS Server project, the data source uses the PostgreSQL service sitn_internet_master
 cp "$suite_dir/data/gmf_project.qgs" qgisserver/project.qgs
+# Second project, served by the same QGIS Server through the OGC server 'qgisserver_bis'
+cp "$suite_dir/data/gmf_project_bis.qgs" qgisserver/project_bis.qgs
 if ! grep -q '^\[sitn_internet_master\]' qgisserver/pg_service.conf.tmpl; then
   cat >> qgisserver/pg_service.conf.tmpl << 'EOF'
 

@@ -2,9 +2,6 @@
 
 ## Requirements
 
-npx playwright install chromium
-
-
 Installation of the geoportal (requires Docker Desktop, git and Python with `pyyaml`), settings in `.env`:
 
 ```powershell

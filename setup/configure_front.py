@@ -1,6 +1,6 @@
 """
 Configure the GeoGirafe frontend (front/public/config.json.tmpl) for the demo data in EPSG:2056,
-with the GeoMapFish login, print, share and search.
+with the GeoMapFish login, print, share, search and contact (feedback service).
 
 Usage: configure_front.py <config.json.tmpl> <host name of the application>
 """
@@ -21,6 +21,11 @@ config["share"] = {
     "service": "gmf",
     "createUrl": f"{backend_url}short/create",
     "iframeBaseUrl": f"{backend_url}iframe_api",
+}
+config["contact"] = {
+    "url": f"{backend_url}feedback",
+    "reasons": ["Give feedback", "Ask a question", "Report an error"],
+    "email": "geoportal@example.com",
 }
 config["search"] = {
     "providers": [

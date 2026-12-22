@@ -24,6 +24,8 @@ export const DEMO = {
   privateLayerDisclaimer: 'Demo private data disclaimer',
   /** Only published in EPSG:2056, like in production */
   mapserverLayer: 'demo_mapserver',
+  /** gmf_project_bis.qgs, OGC server qgisserver_bis, in the theme demo_bis; same data as parentLayer */
+  secondProject: { theme: 'demo_bis', group: 'demo_project_bis_group', layer: 'demo_project_bis', ogcServer: 'qgisserver_bis' },
   seedPoint: [2558089.71, 1210934.77] as [number, number],
   seedPointDetails: 'Girafe 2.0',
   seedPointState: 'UNKNOWN',
@@ -164,10 +166,19 @@ export async function dropFileOnMap(page: Page, fileName: string, mimeType: stri
   }
 }
 
+/** GeoGirafe switches hide their checkbox (display: none): click its label */
+export async function setSwitch(input: Locator, checked = true) {
+  if ((await input.isChecked()) !== checked) {
+    await input.locator('xpath=ancestor::label[1]').click();
+  }
+  await expect(input).toBeChecked({ checked });
+}
+
 /** Call before the page fixture loads the app (e.g. in beforeEach), or use reloadApp */
 export async function patchJsonResponse(context: BrowserContext, urlGlob: string, mutate: (json: any) => void) {
   await context.route(urlGlob, async (route) => {
-    const response = await route.fetch();
+    // route.fetch sometimes fails to decompress the gzipped response of gunicorn
+    const response = await route.fetch({ headers: { ...route.request().headers(), 'accept-encoding': 'identity' } });
     const json = await response.json();
     mutate(json);
     await route.fulfill({ response, json });

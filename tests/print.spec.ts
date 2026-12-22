@@ -1,6 +1,6 @@
 import { Page, Request } from '@playwright/test';
 import { test, expect } from './support/fixtures';
-import { DEMO, centerMap, openPanel, patchConfig, treeItem } from './support/helpers';
+import { DEMO, centerMap, openPanel, patchConfig, setSwitch, treeItem } from './support/helpers';
 import { drawShape, openDrawingPanel, pickColor, selectDrawingTool } from './support/drawing';
 import { GEOADMIN_WMS, dropFileOnViewport, kmlFile } from './support/external-data';
 import { ADMIN_AUTH } from './support/print';
@@ -145,7 +145,7 @@ test.describe('Print', () => {
 
     await test.step('2-5. Legend checked: the legend is in the print', async () => {
       await openPrintPanel(page);
-      await page.locator('girafe-print input#legend').check();
+      await setSwitch(page.locator('girafe-print input#legend'));
       const spec = await print(page);
       expect(spec.attributes.legend?.classes?.length ?? 0).toBeGreaterThan(0);
       const file = await downloadLastPrint(page);
@@ -153,7 +153,7 @@ test.describe('Print', () => {
     });
 
     await test.step('6-8. Legend unchecked: the legend is not in the print', async () => {
-      await page.locator('girafe-print input#legend').uncheck();
+      await setSwitch(page.locator('girafe-print input#legend'), false);
       const spec = await print(page);
       expect(spec.attributes.legend ?? null).toBeNull();
     });
@@ -184,7 +184,7 @@ test.describe('Print', () => {
       await expandDemoGroup(page);
       await activateLayer(page, DEMO.layer);
       await openPrintPanel(page);
-      await page.locator('girafe-print input#legend').check();
+      await setSwitch(page.locator('girafe-print input#legend'));
       legend = (await print(page)).attributes.legend;
       expect(legend?.classes?.length).toBeGreaterThan(0);
     });
@@ -288,7 +288,7 @@ test.describe('Print', () => {
 
     await test.step('2. Print with legend: the external layer and its legend are printed', async () => {
       await openPrintPanel(page);
-      await page.locator('girafe-print input#legend').check();
+      await setSwitch(page.locator('girafe-print input#legend'));
       const spec = await print(page);
       const wms = layersOfType(spec, 'wms').find((l) => l.baseURL.startsWith('https://wms.geo.admin.ch/'));
       expect(wms, 'external WMS printed').toBeTruthy();

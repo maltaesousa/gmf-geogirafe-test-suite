@@ -1,7 +1,7 @@
-import { Page } from '@playwright/test';
+import { BrowserContext, Page } from '@playwright/test';
 import { test, expect } from './support/fixtures';
 import { baseURL } from '../playwright.config';
-import { centerMap, clickOnMap, DEMO, openPanel, patchConfig, toolbarButton } from './support/helpers';
+import { centerMap, clickOnMap, DEMO, openPanel, patchConfig, patchJsonResponse, setSwitch, toolbarButton } from './support/helpers';
 import {
   activateDemoLayer,
   boundingBox,
@@ -10,7 +10,6 @@ import {
   girafeInterface,
   querySeedPoint,
   selectionWindow,
-  closeOnboardingIfVisible,
   isLayerActive,
   loginWithForm,
   openApp,
@@ -155,22 +154,24 @@ test.describe('User interface', () => {
   });
 
   test('#178 Dark mode for interface is working', async ({ page }) => {
-    const backgroundColor = () => page.evaluate(() => getComputedStyle(document.body).getPropertyValue('--bkg-color').trim());
-    const lightColor = await backgroundColor();
+    // Sum of the RGB components of the rendered panel background
+    const panelBrightness = async () => {
+      const color = await page
+        .locator('girafe-lr-panel.panel-right')
+        .evaluate((e) => getComputedStyle(e.shadowRoot!.querySelector('#panel')!).backgroundColor);
+      const [r, g, b] = color.match(/\d+/g)!.map(Number);
+      return r + g + b;
+    };
 
-    await test.step('Choose the dark display mode', async () => {
-      await setSelectPreference(page, 'darkFrontendMode', 'dark');
-      expect((await girafeInterface(page)).darkFrontendMode).toBe(true);
+    await test.step('Choose the light display mode: the interface is light', async () => {
+      await setSelectPreference(page, 'darkFrontendMode', 'light');
+      await expect.poll(panelBrightness).toBeGreaterThan(3 * 200);
     });
 
-    await test.step('The interface is dark', async () => {
-      await expect(page.locator('body')).toHaveClass(/dark-theme/);
-      await expect.poll(backgroundColor).not.toBe(lightColor);
-      const panelColor = await page
-        .locator('girafe-user-preferences')
-        .evaluate((e) => getComputedStyle(e.shadowRoot!.querySelector('#panel')!).backgroundColor);
-      const [r, g, b] = panelColor.match(/\d+/g)!.map(Number);
-      expect(r + g + b, `Dark background ${panelColor}`).toBeLessThan(3 * 100);
+    await test.step('Choose the dark display mode: the interface is dark', async () => {
+      await setSelectPreference(page, 'darkFrontendMode', 'dark');
+      expect((await girafeInterface(page)).darkFrontendMode).toBe(true);
+      await expect.poll(panelBrightness).toBeLessThan(3 * 100);
     });
   });
 
@@ -180,7 +181,7 @@ test.describe('User interface', () => {
 
     await test.step('Switch to dark map mode', async () => {
       await openPanel(page, 'user-preferences-panel');
-      await page.locator('girafe-user-preferences input#darkMapMode').check();
+      await setSwitch(page.locator('girafe-user-preferences input#darkMapMode'));
       expect((await girafeInterface(page)).darkMapMode).toBe(true);
       await expect(map).toHaveClass(/darkmap/);
       await expect.poll(canvasFilter).toContain('invert');
@@ -290,7 +291,8 @@ test.describe('User interface', () => {
       config.share.iframeBaseUrl = config.share.createUrl.replace('short/create', 'iframe_api');
     });
     const page = await openApp(context);
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    // local-network-access: Chrome blocks a public page (the routed host page) from framing a loopback site
+    await context.grantPermissions(['clipboard-read', 'clipboard-write', 'local-network-access']);
     const share = page.locator('girafe-share');
 
     await test.step('Click on the "share this map" button', async () => {
@@ -300,7 +302,7 @@ test.describe('User interface', () => {
 
     await test.step('The user can choose the size of the map in the Embed this map section', async () => {
       await share.locator('select').selectOption('small');
-      await share.locator('#iframe-search-visible').check();
+      await setSwitch(share.locator('#iframe-search-visible'));
     });
 
     let code = '';
@@ -490,7 +492,8 @@ test.describe('User interface', () => {
     });
   });
 
-  test.describe('with the service worker (needed by the login)', () => {
+  test.describe('logged in', () => {
+    // GeoGirafe logs in through its service worker
     test.use({ serviceWorkers: 'allow' });
 
   test('#197 User preferences saved in the backend', async ({ browser, context }) => {
@@ -502,59 +505,55 @@ test.describe('User interface', () => {
       const backend = config.share.createUrl.replace('short/create', '');
       config.userdata = { source: 'server', getUrl: `${backend}user/settings`, postUrl: `${backend}user/settings` };
     };
+    // The tour also saves to user/settings, and can't be closed (issue#229.md)
+    const withoutOnboarding = (context: BrowserContext) =>
+      patchJsonResponse(context, '**/static-frontend/config.desktop.json*', (config) => delete config.onboarding);
     const otherBrowser = await browser.newContext({
       ignoreHTTPSErrors: true,
       locale: 'en-US',
       viewport: { width: 1600, height: 900 }
     });
-    const resetSettings = (p: Page) =>
-      p.evaluate(() =>
-        fetch('user/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
-      );
+    const resetSettings = () => context.request.post('user/settings', { data: {} });
     let page: Page | undefined;
     try {
       await test.step('Log in, open the user preferences and change some options', async () => {
         await patchConfig(context, useServerSettings);
-        page = await openApp(context, { skipOnboarding: false });
-        await closeOnboardingIfVisible(page);
+        await withoutOnboarding(context);
+        page = await openApp(context);
         await loginWithForm(page);
-        await resetSettings(page);
+        await resetSettings();
         await page.reload();
         await page.locator('div#splash-screen').waitFor({ state: 'detached', timeout: 30_000 });
-        await closeOnboardingIfVisible(page);
         const saved = page.waitForResponse((r) => r.url().includes('user/settings') && r.request().method() === 'POST');
         await setSelectPreference(page, 'language', 'fr');
         expect((await saved).status()).toBe(200);
         const savedDarkMap = page.waitForResponse(
           (r) => r.url().includes('user/settings') && r.request().method() === 'POST'
         );
-        await page.locator('girafe-user-preferences input#darkMapMode').check();
+        await setSwitch(page.locator('girafe-user-preferences input#darkMapMode'));
         expect((await savedDarkMap).status()).toBe(200);
       });
 
       await test.step('Log in with the same account on another browser: the preferences are restored', async () => {
         await patchConfig(otherBrowser, useServerSettings);
-        const other = await openApp(otherBrowser, { skipOnboarding: false });
-        await closeOnboardingIfVisible(other);
+        await withoutOnboarding(otherBrowser);
+        const other = await openApp(otherBrowser);
         await loginWithForm(other);
         await expect(other.locator('girafe-theme-select button[tip="Theme selection"]')).toContainText('Thèmes');
-        expect((await girafeInterface(other)).darkMapMode).toBe(true);
+        await expect.poll(async () => (await girafeInterface(other)).darkMapMode).toBe(true);
         await expect(other.locator('girafe-map-2d #ol-map')).toHaveClass(/darkmap/);
       });
     } finally {
-      if (page) {
-        await resetSettings(page);
-      }
+      // Before the reset: open pages save their settings again when closed
       await otherBrowser.close();
+      await page?.close();
+      await resetSettings();
     }
   });
   });
 
   test('#198 Contact form with long state', async ({ context }) => {
-    test.info().annotations.push({ type: 'configuration', description: 'contact configured (not in the default configuration)' });
-    await patchConfig(context, (config) => {
-      config.contact = { url: config.share.createUrl.replace('short/create', 'feedback'), reasons: ['Question'], email: 'contact@example.com' };
-    });
+    test.info().annotations.push({ type: 'configuration', description: 'contact configured at install (setup/configure_front.py)' });
     const page = await openApp(context);
     const drawnPoints: [number, number][] = [
       [DEMO.seedPoint[0] - 300, DEMO.seedPoint[1]],
@@ -694,7 +693,9 @@ test.describe('User interface', () => {
 
     await test.step('Close the onboarding tour, close the tab, reopen the application: the tour does not start again', async () => {
       const first = await openApp(context, { skipOnboarding: false });
-      await expect(popover(first)).toBeVisible();
+      await expect(popover(first).first()).toBeVisible();
+      await first.waitForTimeout(2000);
+      await expect(popover(first), 'The tour is started only once').toHaveCount(1);
       await first.locator('.driver-popover-close-btn').click();
       await expect(popover(first)).toBeHidden();
       await first.close();

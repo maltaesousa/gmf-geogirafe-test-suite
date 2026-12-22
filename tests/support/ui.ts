@@ -118,14 +118,6 @@ export async function loginWithForm(page: Page, username = 'admin', password = '
     .toBe('loggedIn');
 }
 
-export async function closeOnboardingIfVisible(page: Page) {
-  const close = page.locator('.driver-popover-close-btn');
-  if (await close.isVisible()) {
-    await close.click();
-    await expect(page.locator('.driver-popover')).toBeHidden();
-  }
-}
-
 export async function layerProperty(page: Page, name: string, property: string): Promise<any> {
   return page.evaluate(
     ([layerName, key]) => {

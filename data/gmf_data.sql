@@ -596,3 +596,24 @@ BEGIN
         WHERE l.name = layer_name AND l.type = 'l_wms' AND r.name = 'demo_edit';
     END LOOP;
 END $$;
+
+-- OGC server 'qgisserver_bis' for gmf_project_bis.qgs, served by the same QGIS Server: the GeoMapFish
+-- plugin only serves the projects (MAP) of an OGC server, read when QGIS Server starts.
+INSERT INTO main.ogc_server (
+    name, description, url, type, image_type, auth, wfs_support, is_single_tile,
+    map_protocol, query_protocol, query_auth, edit_protocol, edit_auth, ogc_api_forward_path
+) VALUES (
+    'qgisserver_bis', 'QGIS Server with gmf_project_bis.qgs',
+    'config://qgisserver/?MAP=/etc/qgisserver/project_bis.qgs',
+    'qgisserver', 'image/png', 'Standard auth', true, false,
+    'WMS', 'WFS/GetFeature', 'Standard auth', 'OGC API - Features', 'Standard auth', true
+);
+
+WITH item AS (
+    INSERT INTO main.treeitem (type, name) VALUES ('l_wms', 'demo_project_bis') RETURNING id
+), layer AS (
+    INSERT INTO main.layer (id, public) SELECT id, true FROM item RETURNING id
+)
+INSERT INTO main.layer_wms (id, ogc_server_id, layer)
+SELECT layer.id, (SELECT id FROM main.ogc_server WHERE name = 'qgisserver_bis'), 'demo_project_bis'
+FROM layer;

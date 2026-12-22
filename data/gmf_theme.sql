@@ -147,3 +147,23 @@ VALUES
         '[{"action": "add_theme", "data": "demo_bis"}]'),
     ('Group demo_edit_layers', 'groups', true, to_tsvector('english', 'Group demo_edit_layers'),
         '[{"action": "add_group", "data": "demo_edit_layers"}]');
+
+-- Group of the theme demo_bis with the layer of gmf_project_bis.qgs (OGC server qgisserver_bis)
+WITH item AS (
+    INSERT INTO main.treeitem (type, name) VALUES ('group', 'demo_project_bis_group') RETURNING id
+), grp AS (
+    INSERT INTO main.treegroup (id) SELECT id FROM item RETURNING id
+)
+INSERT INTO main.layergroup (id) SELECT id FROM grp;
+
+INSERT INTO main.layergroup_treeitem (treegroup_id, treeitem_id, ordering)
+SELECT g.id, i.id, 1 FROM main.treeitem g, main.treeitem i
+WHERE g.type = 'theme' AND g.name = 'demo_bis' AND i.type = 'group' AND i.name = 'demo_project_bis_group';
+
+INSERT INTO main.layergroup_treeitem (treegroup_id, treeitem_id, ordering)
+SELECT g.id, i.id, 0 FROM main.treeitem g, main.treeitem i
+WHERE g.type = 'group' AND g.name = 'demo_project_bis_group' AND i.type = 'l_wms' AND i.name = 'demo_project_bis';
+
+INSERT INTO main.interface_layer (interface_id, layer_id)
+SELECT f.id, l.id FROM main.interface f, main.treeitem l
+WHERE f.name IN ('desktop', 'mobile') AND l.type = 'l_wms' AND l.name = 'demo_project_bis';

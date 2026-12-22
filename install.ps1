@@ -4,7 +4,8 @@
 # 1. Downloads install.ps1 from https://github.com/geomapfish/getting_started and runs it,
 #    the answers to its questions are read from .env (the defaults of install.ps1 are used otherwise).
 # 2. Configures the project: https://app.localhost:5757, BASICAUTH=True, QGIS Server with
-#    data/gmf_project.qgs, MapServer layers of setup/mapserver (only in EPSG:2056, like in production),
+#    data/gmf_project.qgs and gmf_project_bis.qgs, MapServer layers of setup/mapserver (only in EPSG:2056,
+#    like in production),
 #    demo data and GeoMapFish admin configuration from data/*.sql,
 #    pgAdmin on the database at https://app.localhost:5757/pg_admin,
 #    HTTPS certificate signed by a local CA added to the trusted root certificates of the current user
@@ -174,6 +175,8 @@ Set-EnvValue 'env.default' 'BASICAUTH' 'True'
 
 # QGIS Server project, the data source uses the PostgreSQL service sitn_internet_master
 Copy-Item (Join-Path $suiteDir 'data\gmf_project.qgs') 'qgisserver\project.qgs'
+# Second project, served by the same QGIS Server through the OGC server 'qgisserver_bis'
+Copy-Item (Join-Path $suiteDir 'data\gmf_project_bis.qgs') 'qgisserver\project_bis.qgs'
 $pgService = (Resolve-Path 'qgisserver\pg_service.conf.tmpl').Path
 $content = [IO.File]::ReadAllText($pgService)
 if ($content -notmatch '\[sitn_internet_master\]')
@@ -289,8 +292,9 @@ $status = ''
 for ($i = 0; $i -lt 90 -and $status -ne '200'; $i++)
 {
   Start-Sleep -Seconds 2
-  # curl resolves *.localhost to the loopback address, contrary to Windows
-  $status = curl.exe --insecure --silent --output NUL --write-out '%{http_code}' "${url}themes?interface=desktop"
+  # curl resolves *.localhost to the loopback address, contrary to Windows.
+  # --ipv4: Docker Desktop's wslrelay can hold ::1 on the port without forwarding TLS.
+  $status = curl.exe --ipv4 --insecure --silent --output NUL --write-out '%{http_code}' "${url}themes?interface=desktop"
 }
 if ($status -ne '200')
 {

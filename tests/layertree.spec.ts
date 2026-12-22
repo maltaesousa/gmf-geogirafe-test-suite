@@ -20,6 +20,7 @@ import {
   treeNames,
   wmsLayersOnMap
 } from './support/layertree';
+import { queryAt, selectedFeatures } from './support/query';
 
 /** Demo layers are drawn with details */
 const DETAIL_RESOLUTION = 1;
@@ -547,6 +548,30 @@ test.describe('Layertree', () => {
       await expect(
         page.locator('girafe-theme-select .theme-card').filter({ has: page.locator('span.theme-name[i18n="demo_bis"]') })
       ).not.toHaveClass(/selected/);
+    });
+  });
+
+  test('Layer from a second QGIS project', async ({ page }) => {
+    const { theme, group, layer, ogcServer } = DEMO.secondProject;
+    await chooseTheme(page, theme);
+    await expandGroup(page, group);
+
+    await test.step('Activate the layer: its image comes from its own OGC server', async () => {
+      const getMap = page.waitForResponse(
+        (response) =>
+          /REQUEST=GetMap/i.test(response.url()) &&
+          new URL(response.url()).searchParams.get('ogcserver') === ogcServer &&
+          (new URL(response.url()).searchParams.get('LAYERS') ?? '').includes(layer)
+      );
+      await activateLayer(page, layer);
+      const response = await getMap;
+      expect(response.status()).toBe(200);
+      expect(response.headers()['content-type']).toContain('image/png');
+    });
+
+    await test.step('Query the layer: the feature of the second project is returned', async () => {
+      await queryAt(page, DEMO.seedPoint);
+      expect((await selectedFeatures(page)).map((f) => f.properties.parent_name)).toContain(DEMO.parentName);
     });
   });
 });
