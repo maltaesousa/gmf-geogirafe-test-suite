@@ -307,3 +307,4 @@ Ok "DONE!"
 Write-Host "The application is at $url (user admin, password admin)"
 Write-Host "pgAdmin is at ${url}pg_admin"
 Write-Host "The project is in $projectDir"
+Set-Location $suiteDir
