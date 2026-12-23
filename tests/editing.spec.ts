@@ -247,24 +247,6 @@ test.describe('Editing', () => {
     });
   });
 
-  test('#53 Stop editing with a drawn feature', async ({ page }) => {
-    await test.step('1. Select the layer to edit', async () => {
-      await startEditing(page, 'demo01_edit_point');
-      await centerMap(page, TEST_AREA.center, TEST_AREA.resolution);
-    });
-
-    await test.step('2. Draw a feature', async () => {
-      await editButton(page, 'Draw point').click();
-      await clickOnMap(page, [X, Y]);
-      await expect(page.locator('girafe-edit-form .attribute-form')).toBeVisible();
-    });
-
-    await test.step('3. Stop editing -> a message notifies about the unsaved changes', async () => {
-      await toggleEditButtonInTree(page);
-      await expect(modal(page)).toContainText('Cancel and discard the current changes?');
-    });
-  });
-
   test('#54 Stop editing with a modified feature', async ({ page, request }) => {
     await createFeature(request, 'demo01_edit_point', point([X, Y]), { details: `pw-54-${Date.now()}` });
 

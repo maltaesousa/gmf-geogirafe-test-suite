@@ -2,12 +2,14 @@ import { APIRequestContext } from '@playwright/test';
 import { test, expect } from './support/fixtures';
 import { DEMO, geojsonPayload, getView } from './support/helpers';
 import { createFeature, deleteTestFeatures, lv95ToWgs84, point } from './support/editing';
+import { filterFromTree } from './support/filters';
 import {
   activateDemoLayer,
   adminRequest,
   dropFileOnMapViewport,
   queryAt,
   querySeedPoint,
+  selectedFeatures,
   selectionWindow,
   setLanguage,
   useSelectionGrid
@@ -25,8 +27,30 @@ test.describe('Query window', () => {
   test('#162 Query any layer', async ({ page }) => {
     await activateDemoLayer(page);
 
+    const details = async () => (await selectedFeatures(page)).map((f) => f.properties.details);
+    const queryWithFilter = async (value: string, expectedCount: number) => {
+      const request = page.waitForRequest((r) => {
+        const body = r.postData() ?? '';
+        return body.includes('GetFeature') && body.includes('PropertyIsEqualTo') && body.includes(value);
+      });
+      await queryAt(page, DEMO.seedPoint, 2, expectedCount);
+      await request;
+    };
+
+    await test.step('Filter the layer: the filter is sent in the WFS query, only the filtered data is returned', async () => {
+      await filterFromTree(page, 'details', 'eq', 'no such value');
+      // Only the parent polygon, which isn't filtered
+      await queryWithFilter('no such value', 1);
+      expect(await details()).not.toContain(DEMO.seedPointDetails);
+
+      await filterFromTree(page, 'details', 'eq', DEMO.seedPointDetails);
+      // GeoGirafe queries the filtered layer again by itself: its late result would replace the one of the next query
+      await expect.poll(details).toContain(DEMO.seedPointDetails);
+      await queryWithFilter(DEMO.seedPointDetails, 2);
+      expect(await details()).toContain(DEMO.seedPointDetails);
+    });
+
     await test.step('1. A popup appears at the bottom of the map with the query results', async () => {
-      await querySeedPoint(page);
       const window = selectionWindow(page);
       await expect(window).toBeVisible();
       const box = (await window.boundingBox())!;
@@ -40,10 +64,6 @@ test.describe('Query window', () => {
       await selectionWindow(page).locator('#next').click();
       await expect.poll(() => focusedFeatureIds(page)).not.toEqual(firstFocused);
       expect((await getView(page)).center, 'No recenter').toEqual(centerBefore);
-    });
-
-    await test.step('3. Filter the results within the popup', async () => {
-      await expect.soft(selectionWindow(page).locator('input[type="search"], input[placeholder*="ilter"]')).toBeVisible();
     });
 
     await test.step('4. Export a CSV of the results per layer', async () => {

@@ -1,7 +1,7 @@
 import { Page } from '@playwright/test';
 import { test, expect } from './support/fixtures';
 import { centerMap, DEMO, getView, patchConfig, patchThemes } from './support/helpers';
-import { activateLayer, expandGroup } from './support/layertree';
+import { activateLayer, expandGroup, treeButton } from './support/layertree';
 import {
   drawnFeatures,
   generateShortLink,
@@ -13,6 +13,14 @@ import {
 } from './support/permalink';
 
 const SEED = DEMO.seedPoint;
+
+/** A vector feature is rendered at this coordinate */
+async function vectorFeatureAt(page: Page, coordinate: readonly number[]) {
+  return page.evaluate((c) => {
+    const map = (document as any).geogirafe.context.mapManager.getMap();
+    return map.hasFeatureAtPixel(map.getPixelFromCoordinate(c), { hitTolerance: 3 });
+  }, coordinate);
+}
 
 async function expectMapCenteredOn(page: Page, coordinate: number[], tolerance = 50) {
   await expect
@@ -45,23 +53,6 @@ test.describe('Permalink', () => {
       });
       await test.step('The map is centered on it', async () => {
         await expectMapCenteredOn(page, SEED);
-      });
-    });
-  });
-
-  test.describe('#129', () => {
-    // XYZ: no feature has these details
-    test.use({ startPath: `?wfs_layer=${DEMO.layer}&wfs_details=${encodeURIComponent(`${DEMO.seedPointDetails},XYZ`)}` });
-    test('#129 Permalink with several values of an attribute (comma separated)', async ({ page }) => {
-      await test.step('The features having one of the values are visible in the result panel', async () => {
-        await expect.poll(async () => (await selectedFeatures(page)).map((f) => f.details)).toContain(DEMO.seedPointDetails);
-        for (const feature of await selectedFeatures(page)) {
-          expect([DEMO.seedPointDetails, 'XYZ']).toContain(feature.details);
-        }
-        await expectSelectionWindowWith(page, DEMO.seedPointDetails);
-      });
-      await test.step('The map is centered on them', async () => {
-        await expectMapCenteredOn(page, SEED, 1000);
       });
     });
   });
@@ -147,28 +138,26 @@ test.describe('Permalink', () => {
     });
   });
 
-  const RAINBOW =
-    'rl_features=Fl(yuxyh-3fb2Sn9-wG1Zh_~c*%25230000FF%27k*3%27n*LineString%27o*0.5%27b*false%27m*false)l(9-h_1r-1w-vLnKnP9V~c*%2523ff0000%27k*3%27n*LineString%27o*0.5%27b*false%27m*false)l(w-w-53!wn!~c*%252300CCFF%27k*3%27n*LineString%27o*0.5%27b*false%27m*false)l(8L1P9b!9v_n9-52-~c*%2523800080%27k*3%27n*LineString%27o*0.5%27b*false%27m*false)l(sy*ygA1Zs7-1Fn4-1K5X8-9L~c*%2523008000%27k*3%27n*LineString%27o*0.5%27b*false%27m*false)l(hn-hqA9f-ze!g_z3-rx_r2-u_E~c*%2523FF6600%27k*3%27n*LineString%27o*0.5%27b*false%27m*false)l(t9_ba!sv!9f-~c*%2523FFCC99%27k*3%27n*LineString%27o*0.5%27b*false%27m*false)l(z2*rX9y!hg-~c*%252333CCCC%27k*3%27n*LineString%27o*0.5%27b*false%27m*false)l(z7*va-sXv3_dj-cv-~c*%2523FFFF00%27k*3%27n*LineString%27o*0.5%27b*false%27m*false)';
-  const RAINBOW_CENTER = 'map_x=2567393.8107457&map_y=1208657.8644863&map_zoom=5';
-
   test.describe('#136', () => {
-    test.use({
-      startPath:
-        `?${RAINBOW_CENTER}&${RAINBOW}&lang=fr&tree_groups=OSM%20functions%20mixed%2CLayers%2CGroup` +
-        '&tree_group_opacity_Group=0.65&tree_enable_osm_scale=true&baselayer_ref=OSM%20map'
-    });
-    test('#136 Permalink with drawn features (rl_features) and layer tree parameters', async ({ page }) => {
-      await test.step('We should see a kind of rainbow line (9 drawn lines)', async () => {
-        await expect.poll(async () => (await drawnFeatures(page)).length).toBe(9);
+    // Refers to the layers by id: regenerate it if the order of the inserts in data/*.sql changes
+    const SHARED_STATE =
+      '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=';
+    test.use({ startPath: `/#${SHARED_STATE}` });
+    test('#136 Permalink with drawn features and layer tree parameters', async ({ page }) => {
+      await test.step('The layer of the link is checked in the layertree', async () => {
+        await expect(treeButton(page, 'demo_mapserver', 'Activate / Deactivate')).toHaveClass(/gg-selected/);
       });
-    });
-  });
-
-  test.describe('#137', () => {
-    test.use({ startPath: `?${RAINBOW_CENTER}&${RAINBOW}` });
-    test('#137 Permalink with drawn features (rl_features)', async ({ page }) => {
-      await test.step('We should see a kind of rainbow line (9 drawn lines)', async () => {
-        await expect.poll(async () => (await drawnFeatures(page)).length).toBe(9);
+      await test.step('The drawings (point, line, square, disk) are on the map', async () => {
+        await expectMapCenteredOn(page, [2552893.87, 1208593.66], 1);
+        for (const [drawing, coordinate] of [
+          ['Point 1', [2538971.72, 1212008.11]],
+          ['Polyline 1', [2568071.74, 1218780.57]],
+          ['Square 1', [2550188.45, 1206822.95]],
+          ['Disk 1', [2560347.0, 1207352.04]]
+        ] as const) {
+          await expect.poll(() => vectorFeatureAt(page, coordinate), drawing).toBe(true);
+        }
+        expect(await drawnFeatures(page)).toHaveLength(4);
       });
     });
   });

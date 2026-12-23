@@ -39,34 +39,6 @@ const legendInput = (page: import('@playwright/test').Page, name: string) =>
   treeElement(page, name).locator(':scope > #container > div.legend img.legend-img').first();
 
 test.describe('Layertree', () => {
-  test('#90 Tree panel resize', async ({ page }) => {
-    const panel = page.locator('girafe-lr-panel[dock="left"]').first();
-    const gutter = panel.locator('#gutter');
-    const initialWidth = (await panel.boundingBox())!.width;
-
-    await test.step('Move the layertree handle to the right: the layertree is resized', async () => {
-      const box = (await gutter.boundingBox())!;
-      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-      await page.mouse.down();
-      await page.mouse.move(box.x + 150, box.y + box.height / 2, { steps: 5 });
-      await page.mouse.up();
-      await expect.poll(async () => (await panel.boundingBox())!.width).toBeGreaterThan(initialWidth + 100);
-    });
-
-    const resizedWidth = (await panel.boundingBox())!.width;
-
-    await test.step('Collapse the panel (double click on the handle): it is hidden completely', async () => {
-      test.info().annotations.push({ type: 'adapted', description: 'GeoGirafe collapses the panel with a double click on the handle' });
-      await gutter.dblclick();
-      await expect.poll(async () => (await panel.boundingBox())!.width).toBeLessThanOrEqual((await gutter.boundingBox())!.width + 1);
-    });
-
-    await test.step('Extend the panel again: it takes back its full width', async () => {
-      await gutter.dblclick();
-      await expect.poll(async () => Math.round((await panel.boundingBox())!.width)).toBe(Math.round(resizedWidth));
-    });
-  });
-
   test('#92 Layer with errors shows an error icon', async ({ page, context }) => {
     await test.step('The WMS server returns an error for the layer images', async () => {
       await context.route(/mapserv_proxy.*REQUEST=GetMap/i, (route) => route.fulfill({ status: 500, body: 'error' }));
@@ -366,11 +338,13 @@ test.describe('Layertree', () => {
       await expect(treeElement(page, DEMO.theme)).toBeVisible();
     });
 
-    await test.step('Reselect a theme already present: a message is shown, then hidden after a moment', async () => {
+    await test.step('Reselect a theme already present: it is highlighted, then no longer after a moment', async () => {
+      const header = treeElement(page, DEMO.theme).locator(':scope > #container > header');
+      await expect(header).not.toHaveClass(/highlight/);
       await chooseTheme(page, DEMO.theme);
-      const message = page.locator('girafe-infobox .content > div', { hasText: 'is already present in the treeview' });
-      await expect(message).toBeVisible();
-      await expect(message).toBeHidden({ timeout: 10_000 });
+      await expect(header).toHaveClass(/highlight/);
+      await expect(header).toHaveCSS('animation-name', 'headerFade');
+      await expect(header).not.toHaveClass(/highlight/, { timeout: 10_000 });
       expect((await treeNames(page)).filter((n) => n === DEMO.theme)).toHaveLength(1);
     });
   });

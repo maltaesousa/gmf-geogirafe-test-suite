@@ -208,7 +208,7 @@ test.describe('User interface', () => {
     await expect(help.locator('[i18n="help-themes"]')).toContainText('Explore available topics');
   });
 
-  test('#174 Resize, close and reopen the left and right panels', async ({ page }) => {
+  test('#90 #174 Resize, close and reopen the left and right panels', async ({ page }) => {
     const leftPanel = page.locator('girafe-lr-panel.panel-left');
     const rightPanel = page.locator('girafe-lr-panel.panel-right');
 
@@ -230,13 +230,14 @@ test.describe('User interface', () => {
 
     let rightWidth = 0;
     let leftWidth = 0;
-    await test.step('Close the panels (with the arrow-button or the cross)', async () => {
+    await test.step('Close the panels (cross on the right, double click on the handle on the left): they are hidden completely', async () => {
       rightWidth = (await boundingBox(rightPanel)).width;
       await rightPanel.locator('#close').click();
       await expect(rightPanel).toBeHidden();
       leftWidth = (await boundingBox(leftPanel)).width;
       await leftPanel.locator('#gutter').dblclick();
-      await expect.poll(async () => (await boundingBox(leftPanel)).width).toBeLessThan(50);
+      const gutterWidth = (await boundingBox(leftPanel.locator('#gutter'))).width;
+      await expect.poll(async () => (await boundingBox(leftPanel)).width).toBeLessThanOrEqual(gutterWidth + 1);
     });
 
     await test.step('Reopen the panels: they have the right size again', async () => {

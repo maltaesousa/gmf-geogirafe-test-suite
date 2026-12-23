@@ -138,6 +138,17 @@ export async function queryDetailsAt(page: Page, coordinate: [number, number]): 
   return details();
 }
 
+/** Simple filter of the layertree */
+export async function filterFromTree(page: Page, attribute: string, operator: string, value: string) {
+  await page.locator(`girafe-tree-view span[i18n="${DEMO.layer}"]`).first().hover();
+  await page.locator('girafe-tree-view button[tip="Filter layer"]').first().click();
+  const builder = page.locator('[data-tippy-root]').filter({ has: page.locator('select#attribute') }).first();
+  await builder.locator('select#attribute').selectOption(attribute);
+  await builder.locator('select#operator').selectOption(operator);
+  await builder.locator('input#val').fill(value);
+  await builder.locator('button[tip="Apply filter"]').click();
+}
+
 export async function layerFilter(page: Page) {
   return page.evaluate((name) => {
     const layer = (document as any).geogirafe.context.layerManager.getTreeItemByLayerName(name);

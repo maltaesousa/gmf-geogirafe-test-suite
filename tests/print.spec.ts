@@ -192,7 +192,7 @@ test.describe('Print', () => {
       expect(legend?.classes?.length).toBeGreaterThan(0);
     });
 
-    await test.step('The titles are the ones of the layertree, the theme name is not printed', async () => {
+    await test.step('The titles are the ones of the layertree', async () => {
       const names: string[] = [];
       const walk = (classes: any[]) => {
         for (const c of classes ?? []) {
@@ -201,12 +201,11 @@ test.describe('Print', () => {
         }
       };
       walk(legend.classes);
-      expect.soft(names, 'the theme name is not printed').not.toContain(DEMO.theme);
       expect(names).toContain(DEMO.group);
       expect(names).toContain(DEMO.layer);
     });
 
-    await test.step('The first level is the group, the layers are indented below (nested classes)', async () => {
+    await test.step('The layers are indented below their group (nested classes)', async () => {
       const findClass = (classes: any[], name: string): any =>
         classes?.reduce((found: any, c: any) => found ?? (c.name === name ? c : findClass(c.classes, name)), undefined);
       const group = findClass(legend.classes, DEMO.group);

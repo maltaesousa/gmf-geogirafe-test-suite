@@ -29,7 +29,8 @@ test.describe('Navigation', () => {
   test('#121 Rotate the map and put it back to north heading', async ({ page }) => {
     await test.step('1. Shift+Alt+drag the mouse to rotate the map: a button shows the north', async () => {
       await centerMap(page, CENTER, 5);
-      await dragOnMap(page, [CENTER[0] + 500, CENTER[1]], [CENTER[0], CENTER[1] + 500], ['Shift', 'Alt']);
+      // Clockwise: from some counterclockwise angles, OpenLayers resets to -4e-16 and the button stays (test121.md)
+      await dragOnMap(page, [CENTER[0] + 500, CENTER[1]], [CENTER[0], CENTER[1] - 500], ['Shift', 'Alt']);
       await expect.poll(async () => Math.abs((await getView(page)).rotation)).toBeGreaterThan(0.1);
       await expect(page.locator('girafe-map-2d button[title="Reset rotation"]')).toBeVisible();
     });

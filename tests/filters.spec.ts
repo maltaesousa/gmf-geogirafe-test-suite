@@ -7,6 +7,7 @@ import {
   advancedFilterTreeButton,
   applyCondition,
   drawInCondition,
+  filterFromTree,
   filterPanel,
   lastCondition,
   layerFilter,
@@ -136,13 +137,7 @@ test.describe('Filters', () => {
     await activateDemoLayer(page);
 
     await test.step('Apply a simple filter on the layer from the layertree', async () => {
-      await page.locator(`girafe-tree-view span[i18n="${DEMO.layer}"]`).first().hover();
-      await page.locator('girafe-tree-view button[tip="Filter layer"]').first().click();
-      const builder = page.locator('[data-tippy-root]').filter({ has: page.locator('select#attribute') }).first();
-      await builder.locator('select#attribute').selectOption('code');
-      await builder.locator('select#operator').selectOption('eq');
-      await builder.locator('input#val').fill('ABC');
-      await builder.locator('button[tip="Apply filter"]').click();
+      await filterFromTree(page, 'code', 'eq', 'ABC');
       expect(await layerFilter(page)).toEqual({ hasFilter: true, advanced: false });
     });
     await test.step('The advanced filter panel shows the same filter', async () => {

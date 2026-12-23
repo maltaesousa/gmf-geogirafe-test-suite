@@ -1,8 +1,5 @@
 # Tests non réalisables ou non compréhensibles
 
-Tests du cahier « Geogirafe test book - GG.xlsx » (onglet Desktop, numéro = ligne de l'onglet) qui ne sont pas automatisés avec Playwright, avec la raison.
-L'environnement de test est celui installé par `install.ps1` : thèmes `demo` / `demo_bis`, couches `demo_edit` / `demo_private`, utilisateur `admin`.
-
 ## 3D
 
 - **#3** Shadowing is working with 3D tiles — Pas de tuiles 3D configurées dans l'environnement local.
@@ -10,7 +7,6 @@ L'environnement de test est celui installé par `install.ps1` : thèmes `demo` /
 
 ## Authentication
 
-- **#8** This test is not possible on demo, it has to be done on a real intranet instance with configured intranet network: https://camptocamp.github.io/c2cgeoportal/master/integrator/authentication.html#intranet — Nécessite une instance intranet avec réseau intranet configuré (le test le dit lui-même).
 - **#9** Concerned mapserver layers: — Utilisateurs (est, ouest, multi), thèmes « Administration » / « Cadastre » et couches MapServer propres à l'instance de démo camptocamp.
 - **#10** Should be tested on: https://geomapfish-demo-2-5-2fa.apps.openshift-ch-1.camptocamp.com/ — Instance de démo 2FA camptocamp, pas de 2FA dans l'environnement local.
 - **#12** OIDC authentication — Pas de fournisseur OpenID Connect dans l'environnement local.

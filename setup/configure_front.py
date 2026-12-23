@@ -1,12 +1,14 @@
 """
 Configure the GeoGirafe frontend (front/public/config.json.tmpl) for the demo data in EPSG:2056,
-with the GeoMapFish login, print, share, search and contact (feedback service).
+with the GeoMapFish login, print, share, search and contact (feedback service),
+and the no_redirect permalink parameter (front/src/main.ts).
 
 Usage: configure_front.py <config.json.tmpl> <host name of the application>
 """
 
 import json
 import sys
+from pathlib import Path
 
 path = sys.argv[1]
 host_name = sys.argv[2]
@@ -59,3 +61,17 @@ config["map"].update(
 with open(path, "w", encoding="utf-8", newline="\n") as config_file:
     json.dump(config, config_file, indent=2, ensure_ascii=False)
     config_file.write("\n")
+
+# The main.ts of the project template ignores no_redirect, contrary to the one of GeoGirafe
+main_path = Path(path).parent.parent / "src" / "main.ts"
+main = main_path.read_bytes().decode("utf-8")
+if "no_redirect" not in main:
+    condition = "if (navigator.userAgent.includes('iPhone') || navigator.userAgent.includes('Android')) {"
+    if condition not in main:
+        sys.exit(f"The mobile redirection was not found in {main_path}")
+    main = main.replace(
+        condition,
+        "if (\n    !new URLSearchParams(window.location.search).has('no_redirect') &&\n"
+        "    (navigator.userAgent.includes('iPhone') || navigator.userAgent.includes('Android'))\n) {",
+    )
+    main_path.write_bytes(main.encode("utf-8"))
