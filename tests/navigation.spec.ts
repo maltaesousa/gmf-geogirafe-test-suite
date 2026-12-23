@@ -1,6 +1,6 @@
 import { Page } from '@playwright/test';
 import { test, expect } from './support/fixtures';
-import { DEMO, centerMap, getView, mapScreenshot, expectImagesToDiffer, treeItem, waitForMapRendered } from './support/helpers';
+import { DEMO, centerMap, getView, mapScreenshot, expectImagesToDiffer, treeItem, waitForMapRendered, waitForApp } from './support/helpers';
 import { dragOnMap, pickColor } from './support/drawing';
 import { expandGroup } from './support/layertree';
 
@@ -36,7 +36,7 @@ test.describe('Navigation', () => {
 
     await test.step('2. Click on the orientation button: north orientation, the button disappears', async () => {
       await page.locator('girafe-map-2d button[title="Reset rotation"]').click();
-      await expect.poll(async () => (await getView(page)).rotation).toBe(0);
+      await expect.poll(async () => (await getView(page)).rotation).toBeCloseTo(0, 9);
       await expect(page.locator('girafe-map-2d .ol-rotate')).toHaveClass(/ol-hidden/);
     });
   });
@@ -71,8 +71,8 @@ test.describe('Navigation', () => {
     test.use({ startPath: '?map_x=2558000&map_y=1211000&map_crosshair=true' });
 
     test('#124 ?map_x&map_y&map_crosshair=true shows a colored cross', async ({ page }) => {
+      await expect.poll(() => crosshairStrokeColor(page), 'crosshair on the map').not.toBeNull();
       const crosshair = await crosshairStrokeColor(page);
-      expect(crosshair, 'crosshair on the map').not.toBeNull();
       expect(crosshair!.center).toEqual([2558000, 1211000]);
       expect(crosshair!.color).toBeTruthy();
       const view = await getView(page);
@@ -91,10 +91,9 @@ test.describe('Navigation', () => {
 
     await test.step('Open ?map_x=2558000&map_y=1211000&map_crosshair=true: the cross is blue', async () => {
       await page.goto('?map_x=2558000&map_y=1211000&map_crosshair=true');
-      await page.locator('div#splash-screen').waitFor({ state: 'detached' });
+      await waitForApp(page);
       await waitForMapRendered(page);
-      const crosshair = await crosshairStrokeColor(page);
-      expect(crosshair?.color).toMatch(/^#0000ff/i);
+      await expect.poll(async () => (await crosshairStrokeColor(page))?.color).toMatch(/^#0000ff/i);
     });
   });
 
@@ -116,7 +115,7 @@ test.describe('Navigation', () => {
     await test.step('Open the bookmark in a new tab: the same view is restored', async () => {
       const other = await context.newPage();
       await other.goto(bookmarkUrl);
-      await other.locator('div#splash-screen').waitFor({ state: 'detached' });
+      await waitForApp(other);
       await waitForMapRendered(other);
       await expect
         .poll(async () => {

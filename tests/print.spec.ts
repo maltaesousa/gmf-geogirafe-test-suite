@@ -62,6 +62,9 @@ function layersOfType(spec: any, type: string) {
 }
 
 test.describe('Print', () => {
+  // The first report after a start of the print server takes about 50 s
+  test.describe.configure({ timeout: 120_000 });
+
   test.beforeEach(async ({ page }) => {
     await centerMap(page, CENTER, 2);
   });
@@ -342,6 +345,9 @@ test.describe('Print', () => {
 
 // Patched configuration: load the page after the patch
 test.describe('Print', () => {
+  // The first report after a start of the print server takes about 50 s
+  test.describe.configure({ timeout: 120_000 });
+
   test.describe('#143 Print scale with a custom value', () => {
     test.beforeEach(async ({ context }) => {
       test.info().annotations.push({ type: 'configuration', description: 'print.customScale: true (experimental)' });

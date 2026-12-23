@@ -1,7 +1,7 @@
 import { BrowserContext, Page } from '@playwright/test';
 import { test, expect } from './support/fixtures';
 import { baseURL } from '../playwright.config';
-import { centerMap, clickOnMap, DEMO, openPanel, patchConfig, patchJsonResponse, setSwitch, toolbarButton } from './support/helpers';
+import { centerMap, clickOnMap, DEMO, openPanel, patchConfig, patchJsonResponse, setSwitch, toolbarButton, waitForApp } from './support/helpers';
 import {
   activateDemoLayer,
   boundingBox,
@@ -20,6 +20,8 @@ import {
 
 test.describe('User interface', () => {
   test('#166 App loading', async ({ context }) => {
+    // Routes disable the HTTP cache, needed to show the icons directly
+    await context.unrouteAll();
     const page = await context.newPage();
     await page.addInitScript((url) => {
       window.localStorage.setItem(url, JSON.stringify({ onboardingTourAlreadyDone: 'true' }));
@@ -523,7 +525,7 @@ test.describe('User interface', () => {
         await loginWithForm(page);
         await resetSettings();
         await page.reload();
-        await page.locator('div#splash-screen').waitFor({ state: 'detached', timeout: 30_000 });
+        await waitForApp(page);
         const saved = page.waitForResponse((r) => r.url().includes('user/settings') && r.request().method() === 'POST');
         await setSelectPreference(page, 'language', 'fr');
         expect((await saved).status()).toBe(200);

@@ -1,7 +1,7 @@
 import { BrowserContext, devices, Page } from '@playwright/test';
 import { test, expect } from './support/fixtures';
 import { baseURL } from '../playwright.config';
-import { DEMO, findTreeItems, patchThemes, waitForMapRendered } from './support/helpers';
+import { DEMO, findTreeItems, patchThemes, waitForMapRendered, waitForApp } from './support/helpers';
 import { isLayerActive, layerProperty } from './support/ui';
 
 // Without defaultBrowserType, to stay on Chromium
@@ -22,7 +22,7 @@ async function openPage(context: BrowserContext, path: string): Promise<Page> {
 
 async function openMobile(context: BrowserContext): Promise<Page> {
   const page = await openPage(context, 'mobile');
-  await page.locator('div#splash-screen').waitFor({ state: 'detached', timeout: 30_000 });
+  await waitForApp(page);
   await waitForMapRendered(page);
   return page;
 }
@@ -37,7 +37,7 @@ test.describe('Mobile', () => {
 
     await test.step('Add no_redirect=true: the desktop interface is kept', async () => {
       const page = await openPage(context, '?no_redirect=true');
-      await page.locator('div#splash-screen').waitFor({ state: 'detached', timeout: 30_000 });
+      await waitForApp(page);
       expect(new URL(page.url()).pathname).toBe('/');
       await expect(page.locator('girafe-tree-view')).toBeAttached();
       await expect(page.locator('girafe-display-menu-button-mobile')).toHaveCount(0);

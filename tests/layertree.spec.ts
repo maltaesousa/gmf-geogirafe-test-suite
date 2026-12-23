@@ -1,6 +1,6 @@
 import { test, expect } from './support/fixtures';
 import { baseURL } from '../playwright.config';
-import { centerMap, DEMO, findTreeItems, getView, patchConfig, patchThemes } from './support/helpers';
+import { centerMap, DEMO, findTreeItems, getView, patchConfig, patchThemes, waitForMapRendered, waitForApp } from './support/helpers';
 import {
   activateLayer,
   basicAuthInBrowser,
@@ -36,7 +36,7 @@ async function showLegend(page: import('@playwright/test').Page, name: string) {
 }
 
 const legendInput = (page: import('@playwright/test').Page, name: string) =>
-  treeElement(page, name).locator(':scope > #container > div.legend img').first();
+  treeElement(page, name).locator(':scope > #container > div.legend img.legend-img').first();
 
 test.describe('Layertree', () => {
   test('#90 Tree panel resize', async ({ page }) => {
@@ -468,7 +468,7 @@ test.describe('Layertree', () => {
 
     await test.step('Close and reopen the application: the custom theme is loaded from the local storage', async () => {
       await page.reload();
-      await page.locator('div#splash-screen').waitFor({ state: 'detached' });
+      await waitForApp(page);
       await openThemeSelector(page);
       await page.locator('girafe-theme-select #choose-themes-type-custom').click();
       await expect(page.locator('girafe-theme-select .theme-card span.theme-name', { hasText: name })).toBeVisible();
@@ -541,13 +541,19 @@ test.describe('Layertree', () => {
     annotateSimulation('themes.selectionMode = "add"');
     await reloadApp(page);
 
-    await test.step('In "add" mode, select a theme: it is not highlighted', async () => {
+    const card = page
+      .locator('girafe-theme-select .theme-card')
+      .filter({ has: page.locator('span.theme-name[i18n="demo_bis"]') });
+
+    await test.step('In "add" mode, a theme missing from the layertree is not highlighted', async () => {
+      await openThemeSelector(page);
+      await expect(card).not.toHaveClass(/selected/);
+    });
+    await test.step('Select it: it is added to the layertree and highlighted', async () => {
       await chooseTheme(page, 'demo_bis');
       await expect(treeElement(page, 'demo_bis')).toBeVisible();
       await openThemeSelector(page);
-      await expect(
-        page.locator('girafe-theme-select .theme-card').filter({ has: page.locator('span.theme-name[i18n="demo_bis"]') })
-      ).not.toHaveClass(/selected/);
+      await expect(card).toHaveClass(/selected/);
     });
   });
 
@@ -599,6 +605,9 @@ test.describe('Layertree (logged in)', () => {
     await expandGroup(page, DEMO.group);
     await activateLayer(page, DEMO.layer);
     await activateLayer(page, LINE);
+
+    // Let the requests of the activations end
+    await waitForMapRendered(page);
 
     await test.step('Zoom in: only one WMS request is sent for the activated layers', async () => {
       const getMaps: string[] = [];

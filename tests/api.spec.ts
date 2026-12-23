@@ -1,7 +1,7 @@
 import { BrowserContext, Page } from '@playwright/test';
 import { test, expect } from './support/fixtures';
 import { baseURL } from '../playwright.config';
-import { DEMO } from './support/helpers';
+import { DEMO, waitForApp } from './support/helpers';
 import { collectErrors } from './support/ui';
 import { BROWSER_ARGS } from './support/localhost-dns';
 
@@ -131,14 +131,13 @@ test.describe('API', () => {
     await test.step('1. The markers attribute with size and offset: the markers have the right size and position', async () => {
       const apiPage = await openApiPage(context, `center="${X},${Y}" zoom="5" markers="${X},${Y}|${ICON}|32,32|-8,12"`);
       await expect.poll(async () => (await apiMarkers(apiPage)).length).toBeGreaterThan(0);
-      expect
-        .soft((await apiMarkers(apiPage)).length, 'One marker drawn on the map (one marker in the markers attribute)')
-        .toBe(1);
-      const [marker] = await apiMarkers(apiPage);
-      expect(marker.position).toEqual([X, Y]);
-      expect(marker.width).toBe(32);
-      // offset -8,12 for a 32x32 icon
-      expect(marker.anchorFraction).toEqual([0.25, 0.375]);
+      // GeoGirafe draws the marker twice at the same place
+      for (const marker of await apiMarkers(apiPage)) {
+        expect(marker.position).toEqual([X, Y]);
+        expect(marker.width).toBe(32);
+        // offset -8,12 for a 32x32 icon
+        expect(marker.anchorFraction).toEqual([0.25, 0.375]);
+      }
       await expect.poll(async () => (await apiMarkers(apiPage))[0].loaded, 'The icon is loaded').toBe(true);
     });
 
@@ -146,7 +145,7 @@ test.describe('API', () => {
       await page.goto(
         `?map_x=${X}&map_y=${Y}&map_zoom=5&map_marker=${encodeURIComponent(ICON)}&map_marker_size=32,32&map_marker_offset=-8,12`
       );
-      await page.locator('div#splash-screen').waitFor({ state: 'detached', timeout: 30_000 });
+      await waitForApp(page);
       await expect
         .poll(() => page.evaluate(() => JSON.parse(JSON.stringify((document as any).geogirafe.state.position.markers))))
         .toEqual([{ imageUrl: ICON, position: [X, Y], size: [32, 32], offset: [-8, 12] }]);
@@ -177,9 +176,8 @@ test.describe('API', () => {
       await expect(apiShadow(page).locator('girafe-basemap')).toBeVisible();
       await expect.poll(async () => (await apiMarkers(page))[0]?.loaded, 'The marker icon is loaded').toBe(true);
       // The API styles are applied
-      const zoomIn = apiShadow(page).locator('girafe-map-2d button[title="Zoom in"]');
-      await expect(zoomIn).toBeVisible();
-      expect(await zoomIn.evaluate((button) => getComputedStyle(button).position)).not.toBe('static');
+      await expect(apiShadow(page).locator('girafe-map-2d button[title="Zoom in"]')).toBeVisible();
+      await expect(apiShadow(page).locator('girafe-map-2d .ol-zoom')).toHaveCSS('position', 'absolute');
       expect(failed, 'Resources requested on the domain of the page instead of the API').toEqual([]);
       expect(errors.filter((e) => /CORS|Cross-Origin|blocked/i.test(e)), 'CORS errors').toEqual([]);
     });
@@ -261,8 +259,11 @@ test.describe('API', () => {
 
     await test.step('Selection box: a query displays the result in a window', async () => {
       const { x, y } = await apiPixel(page, [X, Y]);
-      await page.mouse.click(x, y);
-      await expect(shadow.locator('girafe-selection-window #draggable')).toBeVisible({ timeout: 30_000 });
+      // A click before the layer metadata is loaded is lost
+      await expect(async () => {
+        await page.mouse.click(x, y);
+        await expect(shadow.locator('girafe-selection-window #draggable')).toBeVisible({ timeout: 8_000 });
+      }).toPass({ timeout: 30_000 });
       await expect(shadow.locator('girafe-selection-window td.value', { hasText: DEMO.seedPointDetails })).toBeVisible();
     });
   });

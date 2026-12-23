@@ -9,7 +9,8 @@ import {
   openPanel,
   patchThemes,
   findTreeItems,
-  treeItem
+  treeItem,
+  waitForApp
 } from './support/helpers';
 import {
   DrawingTool,
@@ -476,7 +477,7 @@ test.describe('Drawing and measure', () => {
     await test.step('Open the link: the drawing is there and can be edited', async () => {
       const other = await context.newPage();
       await other.goto(shortUrl);
-      await other.locator('div#splash-screen').waitFor({ state: 'detached' });
+      await waitForApp(other);
       await expect.poll(async () => (await drawnFeatures(other)).map((f) => f.name)).toContain('Shared polygon');
       await openDrawingPanel(other);
       const feature = (await drawnFeatures(other)).find((f) => f.name === 'Shared polygon')!;

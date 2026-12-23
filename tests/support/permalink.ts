@@ -1,7 +1,7 @@
 import { Browser, BrowserContext, BrowserContextOptions, expect, Page } from '@playwright/test';
 import LZString from 'lz-string';
 import { baseURL } from '../../playwright.config';
-import { waitForMapRendered } from './helpers';
+import { waitForMapRendered, waitForApp } from './helpers';
 
 export async function selectedFeatures(page: Page): Promise<Record<string, unknown>[]> {
   return page.evaluate(() =>
@@ -77,7 +77,7 @@ export async function openInNewContext(
   }
   const page = await context.newPage();
   await page.goto(url);
-  await page.locator('div#splash-screen').waitFor({ state: 'detached' });
+  await waitForApp(page);
   await waitForMapRendered(page);
   return page;
 }

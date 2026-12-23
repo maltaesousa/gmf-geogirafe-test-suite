@@ -1,6 +1,6 @@
 import { Page } from '@playwright/test';
 import { test, expect } from './support/fixtures';
-import { DEMO, centerMap, clickOnMap, openPanel, patchConfig, treeItem, waitForMapRendered } from './support/helpers';
+import { DEMO, centerMap, clickOnMap, openPanel, patchConfig, treeItem, waitForMapRendered, waitForApp } from './support/helpers';
 import {
   GEOADMIN_WMS,
   dropFileOnViewport,
@@ -187,7 +187,7 @@ test.describe('External data', () => {
     await test.step('Open the link: the external layer is at the top of the layertree', async () => {
       const other = await context.newPage();
       await other.goto(shortUrl);
-      await other.locator('div#splash-screen').waitFor({ state: 'detached' });
+      await waitForApp(other);
       await expect(treeItem(other, MUNICIPALITY_LAYER)).toBeVisible();
       const firstLayer = await other.locator('girafe-tree-view span[i18n]').evaluateAll((els, title) => {
         const labels = els.map((e) => e.getAttribute('i18n'));

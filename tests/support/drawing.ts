@@ -1,5 +1,5 @@
 import { Page, expect } from '@playwright/test';
-import { mapCoordinateToPagePixel, openPanel } from './helpers';
+import { mapCoordinateToPagePixel, openPanel, setSwitch } from './helpers';
 
 /** Ids of the drawing panel buttons */
 export type DrawingTool =
@@ -191,11 +191,8 @@ export async function dragOnMap(page: Page, from: [number, number], to: [number,
 
 export async function setFixedDimension(page: Page, id: string, value: string, unit?: 'm' | 'km') {
   const component = page.locator(`girafe-drawing #${id}`);
-  const input = component.locator('#fixedValue');
-  if (await input.isDisabled()) {
-    await component.locator('button').first().click();
-  }
-  await input.fill(value);
+  await setSwitch(component.locator('#fixedDimensionCheckbox'));
+  await component.locator('#fixedValue').fill(value);
   if (unit) {
     await component.locator('#dimensionUnits').selectOption({ label: unit });
   }

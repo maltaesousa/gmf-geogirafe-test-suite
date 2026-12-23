@@ -1,5 +1,5 @@
 import { test, expect } from './support/fixtures';
-import { DEMO, getView, patchConfig, selectTheme } from './support/helpers';
+import { DEMO, getView, patchConfig, selectTheme, waitForApp } from './support/helpers';
 import {
   addLayerSearchResult,
   loadThemesWithCredentials,
@@ -26,7 +26,7 @@ test.describe('Full-text search', () => {
   test('#83 Search field result with coordinates', async ({ page, context }) => {
     await enableObjectPreview(context);
     await page.reload();
-    await page.locator('div#splash-screen').waitFor({ state: 'detached' });
+    await waitForApp(page);
     const centers: Record<string, number[]> = {};
     for (const term of ['47 7', '7 47', '2600000 1200000', '46.5 6.5']) {
       await test.step(`"${term}" gives one result`, async () => {
@@ -58,7 +58,7 @@ test.describe('Full-text search', () => {
   test('#84 Color of search result', async ({ page, context }) => {
     await enableObjectPreview(context);
     await page.reload();
-    await page.locator('div#splash-screen').waitFor({ state: 'detached' });
+    await waitForApp(page);
     await test.step('Enter a query in the search field and select a result', async () => {
       await search(page, 'Parent');
       await searchResult(page, DEMO.parentName).click();
@@ -104,7 +104,7 @@ test.describe('Full-text search', () => {
     });
     await addLayerSearchResult(context, `Layer ${SEARCHED_LAYER}`, SEARCHED_LAYER);
     await page.reload();
-    await page.locator('div#splash-screen').waitFor({ state: 'detached' });
+    await waitForApp(page);
 
     await test.step('Load another theme, without the layer', async () => {
       await removeAllLayers(page);
@@ -243,7 +243,7 @@ test.describe('Full-text search', () => {
     });
     await addLayerSearchResult(context, `Layer ${SEARCHED_LAYER}`, SEARCHED_LAYER);
     await page.reload();
-    await page.locator('div#splash-screen').waitFor({ state: 'detached' });
+    await waitForApp(page);
 
     await test.step('Search a layer of a theme: a button allows to add the full theme', async () => {
       await search(page, 'Layer');

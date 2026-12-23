@@ -33,7 +33,7 @@ async function show2dAnd3d(page: Page) {
 
 async function waitForGlobe(page: Page) {
   await page.waitForFunction(() => (document as any).geogirafe.state.globe.loaded, undefined, { timeout: 90_000 });
-  await page.waitForFunction(() => (document.querySelector('girafe-map-3d') as any).globe?.scene?.globe?.tilesLoaded, undefined, {
+  await page.waitForFunction(() => (document.querySelector('girafe-map-3d') as any).map3d?.getCesiumScene().globe.tilesLoaded, undefined, {
     timeout: 90_000
   });
 }
@@ -42,14 +42,14 @@ type CameraPosition = { longitude: number; latitude: number; height: number };
 
 async function cameraPosition(page: Page): Promise<CameraPosition> {
   return page.evaluate(() => {
-    const position = (document.querySelector('girafe-map-3d') as any).globe.scene.camera.positionCartographic;
+    const position = (document.querySelector('girafe-map-3d') as any).map3d.getCesiumScene().camera.positionCartographic;
     return { longitude: position.longitude, latitude: position.latitude, height: position.height };
   });
 }
 
 async function cesiumWmsLayers(page: Page): Promise<string[]> {
   return page.evaluate(() => {
-    const layers = (document.querySelector('girafe-map-3d') as any).globe.scene.imageryLayers;
+    const layers = (document.querySelector('girafe-map-3d') as any).map3d.getCesiumScene().imageryLayers;
     const names: string[] = [];
     for (let i = 0; i < layers.length; i++) {
       const provider = layers.get(i).imageryProvider;
@@ -82,7 +82,7 @@ async function cesiumDrawingLabels(page: Page): Promise<string[]> {
         }
       }
     };
-    walk(map3d.globe.scene.primitives, 0);
+    walk(map3d.map3d.getCesiumScene().primitives, 0);
     return texts;
   });
 }
@@ -116,7 +116,7 @@ test.describe('3D', () => {
       expect(terrainRequests.length, 'Terrain tiles loaded').toBeGreaterThan(0);
       expect(terrainRequests.filter((status) => status >= 400), 'Terrain tiles in error').toEqual([]);
       const imageryLayers = await page.evaluate(
-        () => (document.querySelector('girafe-map-3d') as any).globe.scene.imageryLayers.length
+        () => (document.querySelector('girafe-map-3d') as any).map3d.getCesiumScene().imageryLayers.length
       );
       expect(imageryLayers, 'Imagery (texture) layers').toBeGreaterThan(0);
       // The rendered globe is not uniform
@@ -147,7 +147,7 @@ test.describe('3D', () => {
     await test.step('Move the 3D view: the 2D map follows', async () => {
       const before = (await getView(page)).center;
       await page.evaluate(() => {
-        const camera = (document.querySelector('girafe-map-3d') as any).globe.scene.camera;
+        const camera = (document.querySelector('girafe-map-3d') as any).map3d.getCesiumScene().camera;
         camera.moveDown(1500);
       });
       await expect.poll(async () => before[1] - (await getView(page)).center[1]).toBeGreaterThan(1000);
@@ -223,14 +223,14 @@ test.describe('3D', () => {
     await test.step('Rectangle', async () => {
       await page.locator('girafe-drawing button[tip="Rectangle"]').click();
       await clickOn3d(page, 100, -150);
-      await clickOn3d(page, 180, -80);
+      await clickOn3d(page, 140, -80);
       await expect.poll(featureCount).toBe(4);
     });
 
     await test.step('Circle', async () => {
       await page.locator('girafe-drawing button[tip="Circle"]').click();
-      await clickOn3d(page, 150, 200);
-      await clickOn3d(page, 190, 200);
+      await clickOn3d(page, 100, 200);
+      await clickOn3d(page, 140, 200);
       await expect.poll(featureCount).toBe(5);
     });
   });

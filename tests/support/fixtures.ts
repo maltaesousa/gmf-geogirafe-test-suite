@@ -1,6 +1,6 @@
-import { test as base, expect, Page } from '@playwright/test';
+import { BrowserContext, test as base, expect, Page } from '@playwright/test';
 import { baseURL } from '../../playwright.config';
-import { waitForMapRendered } from './helpers';
+import { waitForMapRendered, waitForApp } from './helpers';
 
 export type GirafeOptions = {
   skipOnboarding: boolean;
@@ -17,6 +17,30 @@ export type GirafeFixtures = {
 export const ADMIN = { username: 'admin', password: 'admin' };
 const ADMIN_AUTHORIZATION = `Basic ${Buffer.from(`${ADMIN.username}:${ADMIN.password}`).toString('base64')}`;
 
+type Tile = { status: number; headers: Record<string, string>; body: Buffer };
+const osmTiles = new Map<string, Promise<Tile>>();
+
+/** A hanging OpenStreetMap tile blocks rendercomplete, and all the tests load the same ones */
+async function cacheOsmTiles(context: BrowserContext) {
+  await context.route('https://tile.openstreetmap.org/**', async (route) => {
+    const url = route.request().url();
+    if (!osmTiles.has(url)) {
+      osmTiles.set(
+        url,
+        route
+          .fetch({ timeout: 5_000 })
+          .then(async (r) => ({ status: r.status(), headers: r.headers(), body: await r.body() }))
+      );
+    }
+    try {
+      await route.fulfill(await osmTiles.get(url)!);
+    } catch {
+      osmTiles.delete(url);
+      await route.abort().catch(() => undefined);
+    }
+  });
+}
+
 export const test = base.extend<GirafeOptions & GirafeFixtures>({
   skipOnboarding: [true, { option: true }],
   loggedIn: [false, { option: true }],
@@ -30,6 +54,11 @@ export const test = base.extend<GirafeOptions & GirafeFixtures>({
     });
     await use(request);
     await request.dispose();
+  },
+
+  context: async ({ context }, use) => {
+    await cacheOsmTiles(context);
+    await use(context);
   },
 
   page: async ({ page, loggedIn, skipOnboarding, startPath }, use) => {
@@ -49,7 +78,7 @@ export const test = base.extend<GirafeOptions & GirafeFixtures>({
       }, baseURL);
     }
     await page.goto(startPath);
-    await page.locator('div#splash-screen').waitFor({ state: 'detached' });
+    await waitForApp(page);
     await waitForMapRendered(page);
     await use(page);
   }

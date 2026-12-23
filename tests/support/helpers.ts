@@ -27,6 +27,8 @@ export const DEMO = {
   /** gmf_project_bis.qgs, OGC server qgisserver_bis, in the theme demo_bis; same data as parentLayer */
   secondProject: { theme: 'demo_bis', group: 'demo_project_bis_group', layer: 'demo_project_bis', ogcServer: 'qgisserver_bis' },
   seedPoint: [2558089.71, 1210934.77] as [number, number],
+  /** From the QGIS Server OGC API */
+  seedPointWgs84: [6.887091, 47.048111] as [number, number],
   seedPointDetails: 'Girafe 2.0',
   seedPointState: 'UNKNOWN',
   /** Covers the seed point */
@@ -53,6 +55,14 @@ export function toolbarButton(page: Page, tip: PanelTip | string): Locator {
 
 export async function openPanel(page: Page, tip: PanelTip | string) {
   await toolbarButton(page, tip).click();
+}
+
+/** The splash screen ends before the themes are loaded, which then replace the layertree */
+export async function waitForApp(page: Page, timeout = 30_000) {
+  await page.locator('div#splash-screen').waitFor({ state: 'detached', timeout });
+  await page.waitForFunction(() => (document as any).geogirafe?.state?.application?.isReady === true, undefined, {
+    timeout
+  });
 }
 
 export async function waitForMap(page: Page, timeout = 30_000) {

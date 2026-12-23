@@ -1,7 +1,7 @@
 import { BrowserContext, expect, Locator, Page } from '@playwright/test';
 import { baseURL } from '../../playwright.config';
 import { activateDemoLayers } from './demo';
-import { centerMap, clickOnMap, DEMO, openPanel, waitForMapRendered } from './helpers';
+import { centerMap, clickOnMap, DEMO, openPanel, waitForMapRendered, waitForApp } from './helpers';
 
 export async function activateDemoLayer(page: Page) {
   await activateDemoLayers(page);
@@ -93,7 +93,7 @@ export async function openApp(
     }, baseURL);
   }
   await page.goto(path);
-  await page.locator('div#splash-screen').waitFor({ state: 'detached', timeout: 30_000 });
+  await waitForApp(page);
   await waitForMapRendered(page);
   return page;
 }
@@ -112,7 +112,7 @@ export async function loginWithForm(page: Page, username = 'admin', password = '
   await page.locator('#password').fill(password);
   await page.locator('input[type="submit"]').click();
   await page.waitForURL((url) => !url.pathname.includes('login'));
-  await page.locator('div#splash-screen').waitFor({ state: 'detached', timeout: 30_000 });
+  await waitForApp(page);
   await expect
     .poll(() => page.evaluate(() => (document as any).geogirafe?.state?.oauth?.status), { timeout: 30_000 })
     .toBe('loggedIn');

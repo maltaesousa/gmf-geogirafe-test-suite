@@ -1,5 +1,6 @@
 import { BrowserContext, expect, Locator, Page, test } from '@playwright/test';
 import { ADMIN } from './fixtures';
+import { waitForApp } from './helpers';
 import { BROWSER_ARGS } from './localhost-dns';
 
 /** ignoreHTTPSErrors doesn't apply to the service worker script (needed by the authentication) */
@@ -65,7 +66,7 @@ export async function loginWithForm(page: Page) {
   await page.locator('#password').fill(ADMIN.password);
   await page.locator('input[type="submit"]').click();
   await page.waitForURL(/authentified=true/);
-  await page.locator('div#splash-screen').waitFor({ state: 'detached' });
+  await waitForApp(page);
   await expect(page.locator('girafe-oauth button.logged-in')).toBeVisible();
 }
 
@@ -122,8 +123,7 @@ export function annotateSimulation(description: string) {
 /** Applies patchThemes/patchConfig routes registered after the page fixture */
 export async function reloadApp(page: Page) {
   await page.reload();
-  await page.locator('div#splash-screen').waitFor({ state: 'detached' });
-  await page.waitForFunction(() => (document as any).geogirafe?.state?.themes?.isLoaded === true);
+  await waitForApp(page);
 }
 
 /** The browser only sends credentials after a 401 challenge, which GMF never sends */

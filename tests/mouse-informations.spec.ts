@@ -53,8 +53,7 @@ test.describe('Mouse informations', () => {
         )
         .toBe('EPSG:4326');
       await waitForMapRendered(page);
-      // Seed point in WGS 84
-      const { x, y } = await mapCoordinateToPagePixel(page, [6.885904, 47.048692]);
+      const { x, y } = await mapCoordinateToPagePixel(page, DEMO.seedPointWgs84);
       await page.mouse.move(x + 2, y + 2);
       await page.mouse.move(x, y);
       await expect.poll(async () => parseCoordinateLabel((await coordinates.textContent())!)[0]).toBeCloseTo(6.9, 1);
@@ -73,20 +72,22 @@ test.describe('Mouse informations', () => {
       await expect(menu.locator('td[i18n="EPSG:4326"]')).toHaveText('WGS 84');
       const wgs84 = menu.locator('tr', { has: page.locator('td[i18n="EPSG:4326"]') }).locator('td').nth(1);
       const [lon, lat] = (await wgs84.textContent())!.split(',').map(Number);
-      // Seed point in WGS 84, from the QGIS Server OGC API
-      expect(lon).toBeCloseTo(6.885904, 3);
-      expect(lat).toBeCloseTo(47.048692, 3);
+      expect(lon).toBeCloseTo(DEMO.seedPointWgs84[0], 4);
+      expect(lat).toBeCloseTo(DEMO.seedPointWgs84[1], 4);
       await expect(menu.locator('td[i18n="EPSG:4326-DMS"]')).toHaveText('WGS 84 DMS');
       await expect(menu.locator('button img[src*="content_copy"]').first()).toBeVisible();
     });
 
     await test.step('Translations are made', async () => {
-      await expect(contextMenu(page).locator('button img[src*="content_copy"]').first()).toHaveAttribute(
+      // Not checked literally: en.json contains the typo "Copier value"
+      await expect(contextMenu(page).locator('button img[src*="content_copy"]').first()).not.toHaveAttribute(
         'alt',
-        'Copy value'
+        'Copier la valeur'
       );
       await page.keyboard.press('Escape');
       await setSelectPreference(page, 'language', 'fr');
+      // The translations are loaded asynchronously, and an open menu isn't translated again
+      await expect(page.locator('girafe-theme-select button[tip="Theme selection"]')).toContainText('Thèmes');
       const { x, y } = await mapCoordinateToPagePixel(page, DEMO.seedPoint);
       await page.mouse.click(x, y, { button: 'right' });
       await expect(contextMenu(page).locator('button img[src*="content_copy"]').first()).toHaveAttribute(

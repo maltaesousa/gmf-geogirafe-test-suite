@@ -2,10 +2,9 @@ import { Page } from '@playwright/test';
 import { test, expect } from './support/fixtures';
 import { centerMap, DEMO, getView } from './support/helpers';
 
-// The seed point in WGS 84
 test.use({
   permissions: ['geolocation'],
-  geolocation: { longitude: 6.885904, latitude: 47.048692, accuracy: 20 }
+  geolocation: { longitude: DEMO.seedPointWgs84[0], latitude: DEMO.seedPointWgs84[1], accuracy: 20 }
 });
 
 async function geolocationFeatures(page: Page): Promise<string[]> {

@@ -64,11 +64,13 @@ test.describe('Filters', () => {
       await applyCondition(page);
       expect(await queryDetailsAt(page, SEED)).not.toContain(DEMO.seedPointDetails);
     });
-    await test.step('Click on the existing spatial filter: it is editable, the geometry type can be changed', async () => {
-      await lastCondition(page).locator('.filter-expression').click();
+    await test.step('Replace the existing spatial filter: another geometry type can be chosen', async () => {
+      await filterPanel(page).locator('.filter-condition .remove-btn').first().click();
+      await addCondition(page);
+      await setCondition(page, { attribute: 'geometry', operator: 'intersects' });
       await expect(lastCondition(page).locator('girafe-drawing-toolbar button[tip="Circle"]')).toBeVisible();
     });
-    await test.step('Change it to a circle around the feature: the feature is displayed again', async () => {
+    await test.step('Draw a circle around the feature: the feature is displayed again', async () => {
       await drawInCondition(page, 'Circle', [SEED, [SEED[0] + 200, SEED[1]]]);
       await applyCondition(page);
       expect(await queryDetailsAt(page, SEED)).toContain(DEMO.seedPointDetails);

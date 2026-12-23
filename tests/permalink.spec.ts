@@ -208,6 +208,8 @@ test.describe('Permalink', () => {
   });
 
   test('#201 Layout / 3D state in permalink', async ({ page, browser }) => {
+    // 3 pages with a 3D view
+    test.slow();
     let shortLink = '';
     await test.step('Choose the 2D/3D side by side layout and share the map', async () => {
       await page.locator('button[tip="layout-panel"]').first().click();
@@ -223,9 +225,9 @@ test.describe('Permalink', () => {
     });
     await test.step('Open the link in a new tab: the same layout and 3D view are restored', async () => {
       const other = await openInNewContext(browser, shortLink);
-      const layout = await other.evaluate(() => (document as any).geogirafe.state.layout);
-      expect(layout.type).toBe('2x1');
-      expect(layout.cells).toEqual(['map-2d', 'map-3d']);
+      await expect
+        .poll(() => other.evaluate(() => JSON.parse(JSON.stringify((document as any).geogirafe.state.layout))))
+        .toMatchObject({ type: '2x1', cells: ['map-2d', 'map-3d'] });
       await expect(other.locator('girafe-map-3d').first()).toBeVisible();
       await other.context().close();
     });
@@ -235,9 +237,9 @@ test.describe('Permalink', () => {
         state.globe = JSON.stringify({ shadows: false, camera: null, display: '2D/3D' });
       });
       const other = await openInNewContext(browser, oldLink);
-      const layout = await other.evaluate(() => (document as any).geogirafe.state.layout);
-      expect(layout.type).toBe('2x1');
-      expect(layout.cells).toEqual(['map-2d', 'map-3d']);
+      await expect
+        .poll(() => other.evaluate(() => JSON.parse(JSON.stringify((document as any).geogirafe.state.layout))))
+        .toMatchObject({ type: '2x1', cells: ['map-2d', 'map-3d'] });
       await other.context().close();
     });
   });
