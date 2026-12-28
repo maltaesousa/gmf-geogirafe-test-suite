@@ -10,6 +10,8 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 
 The application then runs at https://app.localhost:5757 (`admin` / `admin`). Add `-Force` to reinstall.
 
+The first installation downloads a point cloud from sitn.ne.ch and converts it (`.cache/pointcloud`, 1.1 GB). It is reused by the next ones, delete this folder to update it.
+
 The database can be browsed at https://app.localhost:5757/pg_admin
 
 Playwright tests (one file per epic in `tests/`, discarded tests in `tests-non-realisables.md`):

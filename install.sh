@@ -9,6 +9,7 @@
 #    like in production),
 #    demo data and GeoMapFish admin configuration from data/gmf_data.sql,
 #    pgAdmin on the database at https://app.localhost:5757/pg_admin,
+#    pytree with a point cloud downloaded from sitn.ne.ch (kept in .cache, 1.1 GB),
 #    HTTPS certificate signed by a local CA, added to the NSS databases of the current user (Chrome, Chromium,
 #    Firefox) when certutil is installed.
 #
@@ -34,6 +35,17 @@ nok() { echo "${red}$*${reset}"; }
 fail() {
   nok "$*"
   exit 1
+}
+
+# Progress bar, call it at the beginning of each step
+step_count=8
+step_index=0
+step() {
+  local done=$((step_index * 40 / step_count)) bar
+  bar="$(printf '%*s' "$done" '' | tr ' ' '#')$(printf '%*s' $((40 - done)) '' | tr ' ' '-')"
+  echo
+  echo "${cyan}[$bar] $((step_index * 100 / step_count))% $*${reset}"
+  step_index=$((step_index + 1))
 }
 
 force=false
@@ -111,6 +123,7 @@ fi
 # GeoMapFish installation
 #########################
 
+step "Installing GeoMapFish..."
 cache_dir="$suite_dir/.cache"
 mkdir -p "$cache_dir"
 install_script="$cache_dir/install.sh"
@@ -142,9 +155,7 @@ fi
 # Test suite configuration
 ##########################
 
-echo
-echo "---------------------------------------------------------------------------"
-echo "Configuring the project for the test suite..."
+step "Configuring the project for the test suite..."
 cd "$project_dir"
 
 # set_env_value <file> <name> <value>
@@ -209,6 +220,7 @@ docker rm "$container_id" > /dev/null
 [ "$cp_exit_code" -eq 0 ] || fail "The copy of the HAProxy configuration template failed (exit code $cp_exit_code)."
 python3 "$suite_dir/setup/configure_haproxy.py" haproxy/haproxy.cfg.tmpl || fail 'The HAProxy configuration failed.'
 
+step "Generating the HTTPS certificate..."
 # HTTPS certificate of the front, signed by a local CA (kept in .certs, reused by the next installations)
 certs_dir="$suite_dir/.certs"
 mkdir -p "$certs_dir"
@@ -252,18 +264,25 @@ git add --all
 git commit --quiet -m "Configure the test suite environment" || fail 'git commit failed.'
 ok "OK."
 
-echo "Loading the demo data..."
+step "Preparing the point cloud of pytree..."
+python3 "$suite_dir/setup/pytree/prepare_pointcloud.py" "$cache_dir/pointcloud" || fail 'The point cloud preparation failed.'
+ok "OK."
+
+step "Loading the demo data..."
 docker compose run --rm prepare_data || fail 'The data loading failed.'
 ok "OK."
 
-echo "Building and restarting GeoMapFish..."
+step "Building GeoMapFish..."
 ./build || fail 'The build failed.'
+ok "OK."
+
+step "Restarting GeoMapFish..."
 # Renew the anonymous volumes, otherwise the services keep the files of the previous config image
 docker compose up -d --force-recreate --renew-anon-volumes --remove-orphans || fail 'docker compose up failed.'
 ok "OK."
 
 url="https://${gmf_host}:${gmf_port}/"
-echo "Waiting for $url..."
+step "Waiting for $url..."
 status=''
 for _ in $(seq 90); do
   sleep 2
@@ -273,9 +292,7 @@ for _ in $(seq 90); do
 done
 [ "$status" = 200 ] || fail "The application doesn't respond (HTTP status: $status), see: docker compose logs"
 
-echo
-echo "---------------------------------------------------------------------------"
-ok "DONE!"
+step "DONE!"
 echo "The application is at $url (user admin, password admin)"
 echo "pgAdmin is at ${url}pg_admin"
 echo "The project is in $project_dir"

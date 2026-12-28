@@ -91,6 +91,18 @@ services:
         echo "*:*:*:$${PGUSER}:$${PGPASSWORD}" > /tmp/pgpass
         exec /entrypoint.sh
 
+  # LiDAR profiles of the cross-section tool, at https://<host>:<port>/pytree/ (routed by the front)
+  pytree:
+    image: sitn/pytree:1.0.5
+    restart: unless-stopped
+    command: /app/start_server.sh
+    environment:
+      - DEPLOY_ENV=PROD
+    volumes:
+      # See setup/pytree/prepare_pointcloud.py
+      - ../.cache/pointcloud:/app/data:ro
+      - ../setup/pytree/pytree.yml:/app/pytree.yml:ro
+
   # Loads the demo data and the GeoMapFish admin configuration from ../data,
   # only if the demo schema doesn't exist. Run with: docker compose run --rm prepare_data
   prepare_data:

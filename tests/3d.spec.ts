@@ -1,28 +1,15 @@
-import { BrowserContext, Page } from '@playwright/test';
+import { Page } from '@playwright/test';
 import { test, expect } from './support/fixtures';
-import { centerMap, DEMO, getView, openPanel, patchConfig, treeItem } from './support/helpers';
-import { boundingBox, openApp } from './support/ui';
-import { expandGroup } from './support/layertree';
+import { centerMap, DEMO, getView, openPanel, treeItem } from './support/helpers';
+import { boundingBox } from './support/ui';
+import { activateLayer, expandGroup } from './support/layertree';
+import { selectedFeatures } from './support/query';
 
 // Cesium needs time to load
 test.setTimeout(120_000);
 
-/** As in production, not in the demo configuration */
-async function useSwissTerrain(context: BrowserContext) {
-  test.info().annotations.push({ type: 'configuration', description: 'map3d with the swisstopo terrain and imagery' });
-  await patchConfig(context, (config) => {
-    config.map3d = {
-      ...config.map3d,
-      terrainUrl: 'https://3d.geo.admin.ch/ch.swisstopo.terrain.3d/v1/',
-      terrainImagery: {
-        url: 'https://wmts20.geo.admin.ch/1.0.0/ch.swisstopo.swissimage-product/default/current/4326/{z}/{x}/{y}.jpeg',
-        minLoD: 8,
-        maxLoD: 17,
-        coverageArea: [5.013926957923385, 45.35600133779394, 11.477436312994008, 48.27502358353741]
-      }
-    };
-  });
-}
+/** Town with buildings in the 3D tiles, covered by the polygon DEMO.parentName */
+const LE_LOCLE: [number, number] = [2547300, 1211900];
 
 async function show2dAnd3d(page: Page) {
   await openPanel(page, 'layout-panel');
@@ -36,6 +23,70 @@ async function waitForGlobe(page: Page) {
   await page.waitForFunction(() => (document.querySelector('girafe-map-3d') as any).map3d?.getCesiumScene().globe.tilesLoaded, undefined, {
     timeout: 90_000
   });
+}
+
+/** Zooms in once the terrain is loaded, else GeoGirafe puts the camera under the ground and the zoom ends at 1:50 */
+async function show3dTiles(page: Page) {
+  await centerMap(page, LE_LOCLE, 5);
+  await show2dAnd3d(page);
+  await page.waitForFunction(
+    () => {
+      const scene = (document.querySelector('girafe-map-3d') as any).map3d?.getCesiumScene();
+      return scene?.globe.getHeight(scene.camera.positionCartographic) > 0;
+    },
+    undefined,
+    { timeout: 60_000 }
+  );
+  await page.evaluate(() => (document as any).geogirafe.context.mapManager.getMap().getView().setResolution(1));
+  await expect
+    .poll(async () => (await samplePixels(page)).filter((pixel) => pixel.building).length, { timeout: 60_000 })
+    .toBeGreaterThan(20);
+  await waitForGlobe(page);
+}
+
+type Pixel = { rgb: number[]; building: boolean };
+
+/** Grid of pixels of the 3D view, and whether they are on a building of the 3D tiles */
+async function samplePixels(page: Page): Promise<Pixel[]> {
+  return page.evaluate(async () => {
+    const scene = (document.querySelector('girafe-map-3d') as any).map3d.getCesiumScene();
+    const { clientWidth: width, clientHeight: height } = scene.canvas;
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d', { willReadFrequently: true })!;
+    // The WebGL buffer is only readable right after the rendering
+    await new Promise<void>((resolve) => {
+      const remove = scene.postRender.addEventListener(() => {
+        remove();
+        context.drawImage(scene.canvas, 0, 0, width, height);
+        resolve();
+      });
+    });
+    const pixels: { rgb: number[]; building: boolean }[] = [];
+    for (let i = 1; i < 10; i++) {
+      for (let j = 1; j < 18; j++) {
+        const x = Math.round((width * i) / 10);
+        const y = Math.round((height * j) / 18);
+        pixels.push({
+          rgb: [...context.getImageData(x, y, 1, 1).data].slice(0, 3),
+          building: !!scene.pick({ x, y })?.getProperty?.('OBJEKTART')
+        });
+      }
+    }
+    return pixels;
+  });
+}
+
+async function showTilesets(page: Page, show: boolean) {
+  await page.evaluate((visible) => {
+    const primitives = (document.querySelector('girafe-map-3d') as any).map3d.getCesiumScene().primitives;
+    for (let i = 0; i < primitives.length; i++) {
+      if (primitives.get(i).statistics) {
+        primitives.get(i).show = visible;
+      }
+    }
+  }, show);
 }
 
 type CameraPosition = { longitude: number; latitude: number; height: number };
@@ -94,9 +145,7 @@ async function clickOn3d(page: Page, dx: number, dy: number, clickCount = 1) {
 }
 
 test.describe('3D', () => {
-  test('#2 Open 3D panel', async ({ context }) => {
-    await useSwissTerrain(context);
-    const page = await openApp(context);
+  test('#2 Open 3D panel', async ({ page }) => {
     const terrainRequests: number[] = [];
     page.on('response', (response) => {
       if (response.url().startsWith('https://3d.geo.admin.ch/ch.swisstopo.terrain.3d/')) {
@@ -122,6 +171,50 @@ test.describe('3D', () => {
       // The rendered globe is not uniform
       const screenshot = await page.locator('girafe-map-3d canvas').first().screenshot();
       expect(screenshot.length, 'Rendered globe').toBeGreaterThan(50_000);
+    });
+  });
+
+  test('#3 Shadowing is working with 3D tiles', async ({ page }) => {
+    await show3dTiles(page);
+    // Before the reference: it resizes the 3D view
+    await openPanel(page, 'layout-panel');
+    const luminosity = ({ rgb }: Pixel) => (rgb[0] + rgb[1] + rgb[2]) / 3;
+    let reference = await samplePixels(page);
+    /** Ground pixels in the shadow */
+    const shadedGround = async () =>
+      (await samplePixels(page)).filter(
+        (pixel, i) => !reference[i].building && luminosity(pixel) < luminosity(reference[i]) * 0.6
+      ).length;
+    const toggleShadows = () => page.locator('girafe-layout label[for="shadowsCheckbox"]').click();
+    const setDate = (date: string) => page.locator('girafe-layout #shadowsDate').fill(date);
+
+    await test.step('Enable the shadows, in the morning: the buildings cast long shadows on the ground', async () => {
+      await expect(async () => {
+        reference = await samplePixels(page);
+        await page.waitForTimeout(1_000);
+        expect(await samplePixels(page), 'Stable image').toEqual(reference);
+      }).toPass({ timeout: 30_000 });
+      await toggleShadows();
+      await setDate('2026-06-21T08:00');
+      await expect.poll(shadedGround, { timeout: 30_000 }).toBeGreaterThan(10);
+    });
+
+    await test.step('The shadows come from the 3D tiles', async () => {
+      await showTilesets(page, false);
+      await expect.poll(shadedGround, { timeout: 30_000 }).toBe(0);
+      await showTilesets(page, true);
+      await expect.poll(shadedGround, { timeout: 30_000 }).toBeGreaterThan(10);
+    });
+
+    await test.step('Change the time to midday: the shadows are shorter', async () => {
+      const morning = await shadedGround();
+      await setDate('2026-06-21T13:30');
+      await expect.poll(shadedGround, { timeout: 30_000 }).toBeLessThan(morning / 2);
+    });
+
+    await test.step('Disable the shadows', async () => {
+      await toggleShadows();
+      await expect.poll(shadedGround, { timeout: 30_000 }).toBe(0);
     });
   });
 
@@ -176,6 +269,34 @@ test.describe('3D', () => {
     await test.step('Deactivate the layer: it is removed from the globe', async () => {
       await treeItem(page, DEMO.layer).click();
       await expect.poll(() => cesiumWmsLayers(page)).toEqual([]);
+    });
+  });
+
+  test('#6 WFS query are seen on top of 3D tiles', async ({ page }) => {
+    await expandGroup(page, DEMO.group);
+    await activateLayer(page, DEMO.parentLayer);
+    await show3dTiles(page);
+    const before = await samplePixels(page);
+
+    await test.step('Click on the 3D map: the polygon under the buildings is selected', async () => {
+      await clickOn3d(page, 0, 0);
+      await expect
+        .poll(async () => (await selectedFeatures(page)).map((feature) => feature.properties.parent_name), { timeout: 45_000 })
+        .toEqual([DEMO.parentName]);
+    });
+
+    await test.step('The selection is drawn on the buildings', async () => {
+      // The roofs and walls have little green, the color of the highlighted feature
+      await expect
+        .poll(
+          async () => {
+            const after = await samplePixels(page);
+            const buildings = before.map((pixel, i) => ({ pixel, i })).filter(({ pixel }) => pixel.building);
+            return buildings.filter(({ pixel, i }) => after[i].rgb[1] > pixel.rgb[1] + 20).length / buildings.length;
+          },
+          { timeout: 30_000 }
+        )
+        .toBeGreaterThan(0.8);
     });
   });
 

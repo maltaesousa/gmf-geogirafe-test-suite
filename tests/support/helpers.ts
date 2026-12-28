@@ -36,6 +36,16 @@ export const DEMO = {
       [number, number]
     >
   },
+  /** See setup/pytree: tile of 500 m, bounds in the layer 'pytree testing area' */
+  pointcloud: {
+    name: 'lidar2025',
+    center: [2561250, 1212750] as [number, number],
+    centerWgs84: [6.9285, 47.0646] as [number, number],
+    /** See setup/pytree/pytree.yml */
+    groundColor: [160, 82, 40]
+  },
+  /** Swisstopo WMTS of the admin group background */
+  opacityBasemap: 'demo_swissimage',
   seedPoint: [2558089.71, 1210934.77] as [number, number],
   /** From the QGIS Server OGC API */
   seedPointWgs84: [6.887091, 47.048111] as [number, number],
@@ -153,6 +163,18 @@ export async function mapScreenshot(page: Page) {
   return page.locator('girafe-map-2d').first().screenshot();
 }
 
+/** RGB values of a screenshot */
+export async function screenshotPixels(page: Page, screenshot: Buffer): Promise<number[]> {
+  return page.evaluate(async (base64) => {
+    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+    const bitmap = await createImageBitmap(new Blob([bytes]));
+    const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')!;
+    context.drawImage(bitmap, 0, 0);
+    const { data } = context.getImageData(0, 0, bitmap.width, bitmap.height);
+    return Array.from(data).filter((_, i) => i % 4 !== 3);
+  }, screenshot.toString('base64'));
+}
+
 export function expectImagesToDiffer(before: Buffer, after: Buffer, message?: string) {
   expect(Buffer.compare(before, after) !== 0, message ?? 'The map has changed').toBe(true);
 }
@@ -198,7 +220,7 @@ export async function setSwitch(input: Locator, checked = true) {
 export async function patchJsonResponse(context: BrowserContext, urlGlob: string, mutate: (json: any) => void) {
   await context.route(urlGlob, async (route) => {
     // route.fetch sometimes fails to decompress the gzipped response of gunicorn
-    const response = await route.fetch({ headers: { ...route.request().headers(), 'accept-encoding': 'identity' } });
+    const response = await route.fetch({ maxRetries: 2, headers: { ...route.request().headers(), 'accept-encoding': 'identity' } });
     const json = await response.json();
     mutate(json);
     await route.fulfill({ response, json });

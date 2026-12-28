@@ -1,6 +1,6 @@
 import { test, expect } from './support/fixtures';
 import type { Page } from '@playwright/test';
-import { DEMO, centerMap, mapScreenshot, expectImagesToDiffer, waitForMapRendered } from './support/helpers';
+import { DEMO, centerMap, mapScreenshot, expectImagesToDiffer, screenshotPixels, waitForMapRendered } from './support/helpers';
 import { activateLayer, expandGroup } from './support/layertree';
 
 async function selectBasemap(page: Page, name: string) {
@@ -68,6 +68,24 @@ async function drawnPixels(page: Page): Promise<number> {
   });
 }
 
+/** RGB of the pixels in the centre of the map, away from the basemap menu */
+async function mapPixels(page: Page): Promise<number[]> {
+  await waitForMapRendered(page, 15_000);
+  const box = (await page.locator('girafe-map-2d').first().boundingBox())!;
+  const size = 300;
+  return screenshotPixels(
+    page,
+    await page.screenshot({
+      clip: { x: box.x + (box.width - size) / 2, y: box.y + (box.height - size) / 2, width: size, height: size }
+    })
+  );
+}
+
+/** Mean difference per colour channel (0-255) */
+function pixelsDistance(a: number[], b: number[]): number {
+  return a.reduce((sum, value, i) => sum + Math.abs(value - b[i]), 0) / a.length;
+}
+
 test.describe('Backgroundlayer selector', () => {
   test('#16 Background layers selection', async ({ page }) => {
     await test.step('Open the desktop application: the default background is displayed', async () => {
@@ -99,6 +117,62 @@ test.describe('Backgroundlayer selector', () => {
     });
   });
 
+  test('#244 Basemaps with opacity', async ({ page }) => {
+    const container = page.locator('girafe-basemap #container .basemap-container');
+    const slider = container.filter({ hasText: DEMO.opacityBasemap }).locator('input[type="range"]');
+
+    /** Real click on the slider, returns the opacity that was set */
+    const setOpacity = async (opacity: number) => {
+      const { width, height } = (await slider.boundingBox())!;
+      await slider.click({ position: { x: Math.min(Math.max(width * opacity, 1), width - 1), y: height / 2 } });
+      const value = Number(await slider.inputValue());
+      expect(Math.abs(value - opacity)).toBeLessThan(0.1);
+      return value;
+    };
+
+    /** The aerial image is drawn over the main basemap, according to its opacity */
+    const checkOpacity = async (mainBasemap: string) => {
+      await setOpacity(0);
+      const main = await mapPixels(page);
+
+      await setOpacity(1);
+      await expect.poll(() => activeBasemapNames(page)).toEqual([mainBasemap, DEMO.opacityBasemap]);
+      await expect
+        .poll(async () => pixelsDistance(await mapPixels(page), main), { message: 'The aerial image is displayed' })
+        .toBeGreaterThan(30);
+      const aerial = await mapPixels(page);
+
+      const opacity = await setOpacity(0.5);
+      const blend = main.map((value, i) => value * (1 - opacity) + aerial[i] * opacity);
+      await expect
+        .poll(async () => pixelsDistance(await mapPixels(page), blend), { message: 'Both basemaps are visible' })
+        .toBeLessThan(5);
+
+      await setOpacity(0);
+      await expect
+        .poll(async () => pixelsDistance(await mapPixels(page), main), { message: 'The aerial image is hidden' })
+        .toBeLessThan(5);
+    };
+
+    await centerMap(page, DEMO.seedPoint, 8);
+
+    await test.step('Only the configured basemap has an opacity slider', async () => {
+      await page.locator('girafe-basemap button[tip="Select basemap"]').click();
+      await expect(slider).toBeVisible();
+      await expect(container.locator('input[type="range"]')).toHaveCount(1);
+    });
+
+    await test.step('Change the opacity over OpenStreetMap', () => checkOpacity('OpenStreetMap'));
+
+    await test.step('Change the opacity over a basemap in another projection', async () => {
+      await container.filter({ hasText: 'Swisstopo Vector-Tiles' }).locator('button').click();
+      await expect.poll(() => page.evaluate(() => (document as any).geogirafe.state.projection)).toBe('EPSG:3857');
+      // The menu closes when a main basemap is selected
+      await page.locator('girafe-basemap button[tip="Select basemap"]').click();
+      await checkOpacity('Swisstopo Vector-Tiles');
+    });
+  });
+
   // The MapServer WMS is only published in EPSG:2056 (as in production): a GetMap in EPSG:3857 fails
   test('Layers stay visible with the Swisstopo vector tiles background', async ({ page }) => {
     let treeLayers: string[] = [];
@@ -106,7 +180,7 @@ test.describe('Backgroundlayer selector', () => {
 
     await test.step('Check a layer in the layer tree: the layer is displayed on the map', async () => {
       await centerMap(page, DEMO.seedPoint, 8);
-      await expandGroup(page, DEMO.group);
+      await expandGroup(page, DEMO.mixedGroup);
       await activateLayer(page, DEMO.mapserverLayer);
       treeLayers = await activeTreeLayers(page);
       expect(treeLayers).toContain(DEMO.mapserverLayer);

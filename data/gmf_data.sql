@@ -360,6 +360,25 @@ INSERT INTO main.interface_layer (interface_id, layer_id)
 SELECT f.id, l.id FROM main.interface f, main.treeitem l
 WHERE f.name IN ('desktop', 'mobile') AND l.type = 'l_wms' AND l.name = 'demo_mapserver';
 
+-- Background layer
+
+WITH item AS (
+    INSERT INTO main.treeitem (type, name) VALUES ('l_wmts', 'demo_swissimage') RETURNING id
+), layer AS (
+    INSERT INTO main.layer (id, public) SELECT id, true FROM item RETURNING id
+)
+INSERT INTO main.layer_wmts (id, url, layer, image_type)
+SELECT id, 'https://wmts.geo.admin.ch/EPSG/2056/1.0.0/WMTSCapabilities.xml', 'ch.swisstopo.swissimage-product', 'image/jpeg'
+FROM layer;
+
+INSERT INTO main.layergroup_treeitem (treegroup_id, treeitem_id, ordering)
+SELECT g.id, i.id, 0 FROM main.treeitem g, main.treeitem i
+WHERE g.type = 'group' AND g.name = 'background' AND i.type = 'l_wmts' AND i.name = 'demo_swissimage';
+
+INSERT INTO main.interface_layer (interface_id, layer_id)
+SELECT f.id, l.id FROM main.interface f, main.treeitem l
+WHERE f.name IN ('desktop', 'mobile') AND l.type = 'l_wmts' AND l.name = 'demo_swissimage';
+
 -- Search, print and admin user
 
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
@@ -539,3 +558,43 @@ WHERE f.name IN ('desktop', 'mobile') AND t.type = 'theme' AND t.name = 'demo_re
 INSERT INTO main.interface_layer (interface_id, layer_id)
 SELECT f.id, l.id FROM main.interface f, main.treeitem l
 WHERE f.name IN ('desktop', 'mobile') AND l.type = 'l_wms' AND l.name = 'demo_restriction';
+
+-- Pytree testing area
+
+WITH item AS (
+    INSERT INTO main.treeitem (type, name) VALUES ('l_wms', 'pytree testing area') RETURNING id
+), layer AS (
+    INSERT INTO main.layer (id, public) SELECT id, true FROM item RETURNING id
+)
+INSERT INTO main.layer_wms (id, ogc_server_id, layer)
+SELECT layer.id, (SELECT id FROM main.ogc_server WHERE name = 'MapServer'), 'pytree_testing_area'
+FROM layer;
+
+WITH item AS (
+    INSERT INTO main.treeitem (type, name) VALUES ('group', 'demo_pytree_group') RETURNING id
+), grp AS (
+    INSERT INTO main.treegroup (id) SELECT id FROM item RETURNING id
+)
+INSERT INTO main.layergroup (id) SELECT id FROM grp;
+
+WITH item AS (
+    INSERT INTO main.treeitem (type, name) VALUES ('theme', 'demo_pytree') RETURNING id
+), grp AS (
+    INSERT INTO main.treegroup (id) SELECT id FROM item RETURNING id
+)
+INSERT INTO main.theme (id, ordering, public) SELECT id, 4, true FROM grp;
+
+INSERT INTO main.layergroup_treeitem (treegroup_id, treeitem_id, ordering)
+SELECT g.id, i.id, 0 FROM main.treeitem g, main.treeitem i
+WHERE (g.type, g.name, i.type, i.name) IN (
+    ('theme', 'demo_pytree', 'group', 'demo_pytree_group'),
+    ('group', 'demo_pytree_group', 'l_wms', 'pytree testing area')
+);
+
+INSERT INTO main.interface_theme (interface_id, theme_id)
+SELECT f.id, t.id FROM main.interface f, main.treeitem t
+WHERE f.name IN ('desktop', 'mobile') AND t.type = 'theme' AND t.name = 'demo_pytree';
+
+INSERT INTO main.interface_layer (interface_id, layer_id)
+SELECT f.id, l.id FROM main.interface f, main.treeitem l
+WHERE f.name IN ('desktop', 'mobile') AND l.type = 'l_wms' AND l.name = 'pytree testing area';

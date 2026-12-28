@@ -1,7 +1,7 @@
 """
 Configure the GeoGirafe frontend (front/public/config.json.tmpl) for the demo data in EPSG:2056,
-with the GeoMapFish login, print, share, search and contact (feedback service),
-and the no_redirect permalink parameter (front/src/main.ts).
+with the GeoMapFish login, print, share, search and contact (feedback service), the swisstopo 3D map,
+the LiDAR profiles (pytree), and the no_redirect permalink parameter (front/src/main.ts).
 
 Usage: configure_front.py <config.json.tmpl> <host name of the application>
 """
@@ -38,8 +38,11 @@ config["search"] = {
     ]
 }
 
+config["lidar"] = {"url": f"{backend_url}pytree"}
+
 config["themes"]["defaultTheme"] = "demo"
 config["basemaps"]["SwissTopoVectorTiles"] = True
+config["basemaps"]["opacityBasemaps"] = ["demo_swissimage"]
 config["projections"] = {"EPSG:2056": "MN95", "EPSG:3857": "WebMercator", "EPSG:4326": "WGS84"}
 config["crs"] = [
     {
@@ -57,6 +60,17 @@ config["map"].update(
         "scales": [1000000, 400000, 200000, 80000, 40000, 20000, 10000, 8000, 6000, 4000, 2000, 1000, 500, 250, 100, 50],
     }
 )
+config["map3d"] = {
+    "terrainUrl": "https://3d.geo.admin.ch/ch.swisstopo.terrain.3d/v1/",
+    "terrainImagery": {
+        "url": "https://wmts20.geo.admin.ch/1.0.0/ch.swisstopo.swissimage-product/default/current/4326/{z}/{x}/{y}.jpeg",
+        "minLoD": 8,
+        "maxLoD": 17,
+        "coverageArea": [5.013926957923385, 45.35600133779394, 11.477436312994008, 48.27502358353741],
+    },
+    "tilesetsUrls": ["https://vectortiles100.geo.admin.ch/3d-tiles/ch.swisstopo.swisstlm3d.3d/20201020/tileset.json"],
+    "maximumZoomDistance": 25000,
+}
 
 with open(path, "w", encoding="utf-8", newline="\n") as config_file:
     json.dump(config, config_file, indent=2, ensure_ascii=False)

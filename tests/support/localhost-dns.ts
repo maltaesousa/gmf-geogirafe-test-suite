@@ -8,7 +8,9 @@ export const BROWSER_ARGS = [
   // ignoreHTTPSErrors doesn't apply to the service worker script
   '--ignore-certificate-errors',
   // Docker Desktop IPv6 port forwarding can hang, force IPv4
-  '--host-resolver-rules=MAP *.localhost 127.0.0.1'
+  '--host-resolver-rules=MAP *.localhost 127.0.0.1',
+  // The software rendering, default in headless mode, is too slow for the 3D tiles
+  '--enable-gpu'
 ];
 
 const isLocalhostSubdomain = (hostname: unknown) =>

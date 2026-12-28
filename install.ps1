@@ -8,6 +8,7 @@
 #    like in production),
 #    demo data and GeoMapFish admin configuration from data/gmf_data.sql,
 #    pgAdmin on the database at https://app.localhost:5757/pg_admin,
+#    pytree with a point cloud downloaded from sitn.ne.ch (kept in .cache, 1.1 GB),
 #    HTTPS certificate signed by a local CA added to the trusted root certificates of the current user
 #    (Windows asks for a confirmation the first time).
 #
@@ -33,6 +34,18 @@ function Fail($msg)
 function Assert-Native($what)
 {
   if ($LASTEXITCODE -ne 0) { Fail "$what failed (exit code $LASTEXITCODE)." }
+}
+
+# Progress bar, call it at the beginning of each step
+$stepCount = 8
+$script:stepIndex = 0
+function Step($msg)
+{
+  $done = [int][Math]::Floor($script:stepIndex * 40 / $stepCount)
+  $percent = [int][Math]::Floor($script:stepIndex * 100 / $stepCount)
+  Write-Host ""
+  Write-Host "[$('#' * $done)$('-' * (40 - $done))] $percent% $msg" -ForegroundColor Cyan
+  $script:stepIndex++
 }
 
 # Configuration
@@ -128,6 +141,7 @@ if (Test-Path $projectDir)
 # GeoMapFish installation
 #########################
 
+Step 'Installing GeoMapFish...'
 $cacheDir = Join-Path $suiteDir '.cache'
 New-Item -ItemType Directory -Force $cacheDir | Out-Null
 $installScript = Join-Path $cacheDir 'install.ps1'
@@ -156,9 +170,7 @@ if (-not (Test-Path (Join-Path $projectDir '.env')) -or ($installExitCode -ge 91
 # Test suite configuration
 ##########################
 
-Write-Host ""
-Write-Host "---------------------------------------------------------------------------"
-Write-Host "Configuring the project for the test suite..."
+Step 'Configuring the project for the test suite...'
 Set-Location $projectDir
 
 function Set-EnvValue($file, $name, $value)
@@ -241,6 +253,7 @@ if ($cpExitCode -ne 0) { Fail "The copy of the HAProxy configuration template fa
 & $python (Join-Path $suiteDir 'setup\configure_haproxy.py') 'haproxy\haproxy.cfg.tmpl'
 Assert-Native 'The HAProxy configuration'
 
+Step 'Generating the HTTPS certificate...'
 # HTTPS certificate of the front, signed by a local CA (kept in .certs, reused by the next installations)
 $certsDir = Join-Path $suiteDir '.certs'
 New-Item -ItemType Directory -Force $certsDir | Out-Null
@@ -273,21 +286,29 @@ git commit --quiet -m "Configure the test suite environment"
 Assert-Native 'git commit'
 Ok "OK."
 
-Write-Host "Loading the demo data..."
+Step 'Preparing the point cloud of pytree...'
+& $python (Join-Path $suiteDir 'setup\pytree\prepare_pointcloud.py') (Join-Path $cacheDir 'pointcloud')
+Assert-Native 'The point cloud preparation'
+Ok "OK."
+
+Step 'Loading the demo data...'
 docker compose run --rm prepare_data
 Assert-Native 'The data loading'
 Ok "OK."
 
-Write-Host "Building and restarting GeoMapFish..."
+Step 'Building GeoMapFish...'
 & $python build
 Assert-Native 'The build'
+Ok "OK."
+
+Step 'Restarting GeoMapFish...'
 # Renew the anonymous volumes, otherwise the services keep the files of the previous config image
 docker compose up -d --force-recreate --renew-anon-volumes --remove-orphans
 Assert-Native 'docker compose up'
 Ok "OK."
 
 $url = "https://${gmf_host}:${gmf_port}/"
-Write-Host "Waiting for $url..."
+Step "Waiting for $url..."
 $status = ''
 for ($i = 0; $i -lt 90 -and $status -ne '200'; $i++)
 {
@@ -301,9 +322,7 @@ if ($status -ne '200')
   Fail "The application doesn't respond (HTTP status: $status), see: docker compose logs"
 }
 
-Write-Host ""
-Write-Host "---------------------------------------------------------------------------"
-Ok "DONE!"
+Step 'DONE!'
 Write-Host "The application is at $url (user admin, password admin)"
 Write-Host "pgAdmin is at ${url}pg_admin"
 Write-Host "The project is in $projectDir"

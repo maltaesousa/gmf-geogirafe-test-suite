@@ -1,43 +1,5 @@
 # Tests non réalisables ou non compréhensibles
 
-## 3D
-
-- **#3** Shadowing is working with 3D tiles — Pas de tuiles 3D configurées dans l'environnement local.
-- **#6** WFS query are seen on top of 3D tiles — Pas de tuiles 3D configurées dans l'environnement local.
-
-## Authentication
-
-- **#10** Should be tested on: https://geomapfish-demo-2-5-2fa.apps.openshift-ch-1.camptocamp.com/ — Instance de démo 2FA camptocamp, pas de 2FA dans l'environnement local.
-- **#12** OIDC authentication — Pas de fournisseur OpenID Connect dans l'environnement local.
-- **#13** Log in — GeoGirafe affiche les initiales de l'utilisateur, pas d'icône Gravatar (fonction ngeo non reprise).
-- **#14** https://geomapfish-demo-fix-me.camptocamp.com/desktop_alt — Instance « desktop_alt » de la démo ; l'attente jusqu'à 10 minutes rend le test impraticable en automatique.
-- **#194** OIDC login and hard refresh — Pas de fournisseur OpenID Connect dans l'environnement local.
-- **#199** Anonymous rights with OIDC — Pas de fournisseur OpenID Connect dans l'environnement local.
-- **#203** Custom logout redirection — customLogoutRedirectUrl n'existe que pour l'authentification OpenID Connect ; avec le login GeoMapFish (formulaire), la déconnexion ne redirige pas.
-
-## Backgroundlayer selector
-
-- **#244** Basemaps with opacity — Nécessite des fonds de plan configurés avec opacité et dans une autre projection, absents de l'environnement local.
-
-## Cross section
-
-- **#18** Raster profile — Profil raster : nécessite un service de profil / MNT, absent de l'environnement local.
-- **#19** The right and bottom panels are displayed when activating the tool: — Coupe (cross-section) : nécessite un service LiDAR (pytree), absent de l'environnement local.
-- **#20** Default settings are initialized correctly: — Coupe (cross-section) : nécessite un service LiDAR (pytree), absent de l'environnement local.
-- **#21** Drawing, modifying, deleting the (profile) linestring: — Coupe (cross-section) : nécessite un service LiDAR (pytree), absent de l'environnement local.
-- **#22** Drawing a new (profile) linestring: — Coupe (cross-section) : nécessite un service LiDAR (pytree), absent de l'environnement local.
-- **#23** Modifying the (profile) linestring width: — Coupe (cross-section) : nécessite un service LiDAR (pytree), absent de l'environnement local.
-- **#24** Synchronizing the graph and map views: — Coupe (cross-section) : nécessite un service LiDAR (pytree), absent de l'environnement local.
-- **#25** Translating the (profile) linestring with the buttons and keyboard: — Coupe (cross-section) : nécessite un service LiDAR (pytree), absent de l'environnement local.
-- **#26** Graph axis vertical exaggeration: — Coupe (cross-section) : nécessite un service LiDAR (pytree), absent de l'environnement local.
-- **#27** Graph point size: — Coupe (cross-section) : nécessite un service LiDAR (pytree), absent de l'environnement local.
-- **#28** Changing colors on the graph: — Coupe (cross-section) : nécessite un service LiDAR (pytree), absent de l'environnement local.
-- **#29** Measuring on the graph: — Coupe (cross-section) : nécessite un service LiDAR (pytree) ; la vérification du presse-papier dans un bloc-notes est manuelle.
-- **#30** Annotating on the graph: — Coupe (cross-section) : nécessite un service LiDAR (pytree) ; la vérification du presse-papier dans un bloc-notes est manuelle.
-- **#31** Printing the graph: — Coupe (cross-section) : nécessite un service LiDAR (pytree) ; contrôle du SVG dans Inkscape manuel.
-- **#32** Downloading the (profile) linestring: — Coupe (cross-section) : nécessite un service LiDAR (pytree) ; contrôle des fichiers dans QGIS manuel.
-- **#33** Downloading the annotations: — Coupe (cross-section) : nécessite un service LiDAR (pytree) ; contrôle des fichiers dans QGIS manuel.
-- **#252** Manque d'infos - "Fix regression with the cross-section" (aucun lien de MR dans le changelog) — Non compréhensible : « Manque d'infos », aucune étape ni résultat attendu décrit.
 
 ## Disclaimer
 
