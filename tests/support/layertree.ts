@@ -59,11 +59,11 @@ export async function treeNames(page: Page): Promise<string[]> {
   });
 }
 
-export async function loginWithForm(page: Page) {
+export async function loginWithForm(page: Page, user = ADMIN) {
   await page.locator('girafe-oauth #login-btn').click();
   await page.waitForURL(/login\.html/);
-  await page.locator('#login').fill(ADMIN.username);
-  await page.locator('#password').fill(ADMIN.password);
+  await page.locator('#login').fill(user.username);
+  await page.locator('#password').fill(user.password);
   await page.locator('input[type="submit"]').click();
   await page.waitForURL(/authentified=true/);
   await waitForApp(page);

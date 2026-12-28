@@ -112,5 +112,5 @@ services:
         if [ "$$(psql --tuples-only --no-align --command="SELECT count(*) FROM pg_namespace WHERE nspname = 'demo'")" = 1 ]; then
           echo 'Data already loaded'
         else
-          psql --set=ON_ERROR_STOP=1 --single-transaction --file=/data/gmf_data.sql --file=/data/gmf_theme.sql
+          psql --set=ON_ERROR_STOP=1 --single-transaction --file=/data/gmf_data.sql
         fi

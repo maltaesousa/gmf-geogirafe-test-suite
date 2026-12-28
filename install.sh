@@ -7,7 +7,7 @@
 # 2. Configures the project: https://app.localhost:5757, BASICAUTH=True, QGIS Server with
 #    data/gmf_project.qgs and gmf_project_bis.qgs, MapServer layers of setup/mapserver (only in EPSG:2056,
 #    like in production),
-#    demo data and GeoMapFish admin configuration from data/*.sql,
+#    demo data and GeoMapFish admin configuration from data/gmf_data.sql,
 #    pgAdmin on the database at https://app.localhost:5757/pg_admin,
 #    HTTPS certificate signed by a local CA, added to the NSS databases of the current user (Chrome, Chromium,
 #    Firefox) when certutil is installed.

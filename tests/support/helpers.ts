@@ -1,6 +1,6 @@
 import { BrowserContext, expect, Locator, Page } from '@playwright/test';
 
-/** See data/*.sql */
+/** See data/gmf_data.sql */
 export const DEMO = {
   theme: 'demo',
   group: 'demo_edit_layers',
@@ -26,6 +26,16 @@ export const DEMO = {
   mapserverLayer: 'demo_mapserver',
   /** gmf_project_bis.qgs, OGC server qgisserver_bis, in the theme demo_bis; same data as parentLayer */
   secondProject: { theme: 'demo_bis', group: 'demo_project_bis_group', layer: 'demo_project_bis', ogcServer: 'qgisserver_bis' },
+  /** Layer (also in MapServer) with one point per area and one in no area */
+  restriction: {
+    theme: 'demo_restriction_theme',
+    group: 'demo_restriction_group',
+    layer: 'demo_restriction',
+    points: { Ouest: [2555000, 1207500], Est: [2565000, 1207500], 'Hors zone': [2575000, 1207500] } as Record<
+      string,
+      [number, number]
+    >
+  },
   seedPoint: [2558089.71, 1210934.77] as [number, number],
   /** From the QGIS Server OGC API */
   seedPointWgs84: [6.887091, 47.048111] as [number, number],

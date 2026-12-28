@@ -7,7 +7,6 @@
 
 ## Authentication
 
-- **#9** Concerned mapserver layers: — Utilisateurs (est, ouest, multi), thèmes « Administration » / « Cadastre » et couches MapServer propres à l'instance de démo camptocamp.
 - **#10** Should be tested on: https://geomapfish-demo-2-5-2fa.apps.openshift-ch-1.camptocamp.com/ — Instance de démo 2FA camptocamp, pas de 2FA dans l'environnement local.
 - **#12** OIDC authentication — Pas de fournisseur OpenID Connect dans l'environnement local.
 - **#13** Log in — GeoGirafe affiche les initiales de l'utilisateur, pas d'icône Gravatar (fonction ngeo non reprise).

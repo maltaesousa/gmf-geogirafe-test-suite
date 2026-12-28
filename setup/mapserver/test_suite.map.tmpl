@@ -39,3 +39,51 @@ LAYER
         END
     END
 END
+
+SYMBOL
+    NAME "demo_circle"
+    TYPE ELLIPSE
+    POINTS 1 1 END
+    FILLED TRUE
+END
+
+# Points restricted to the areas of the user's roles (data/gmf_data.sql), see
+# https://camptocamp.github.io/c2cgeoportal/master/administrator/mapfile.html#with-a-restrictionarea-area
+LAYER
+    NAME "demo_restriction"
+    TYPE POINT
+    STATUS ON
+    METADATA
+        "wms_title" "demo_restriction"
+        "wms_srs" "EPSG:${SRID}"
+        "wfs_enable_request" "*"
+        "gml_include_items" "all"
+        "gml_featureid" "id"
+        "gml_geometries" "geom"
+        "gml_geom_type" "point"
+    END
+    PROJECTION
+        "init=epsg:${SRID}"
+    END
+    CONNECTIONTYPE POSTGIS
+    CONNECTION "user=${PGUSER} password=${PGPASSWORD} dbname=${PGDATABASE} host=${PGHOST} port=${PGPORT} sslmode=${PGSSLMODE}"
+    PROCESSING "CLOSE_CONNECTION=DEFER"
+    DATA "geom FROM (SELECT * FROM demo.demo_restriction WHERE ST_Contains((${MAPSERVER_DATA_SUBSELECT} 'demo_restriction'), geom)) AS foo USING UNIQUE id USING srid=${SRID}"
+    VALIDATION
+        # No access without role_ids
+        "default_role_ids" "-1"
+        "role_ids" "^-?[0-9,]*$"
+    END
+    EXTENT 2420000 1030000 2900000 1350000
+    TEMPLATE "fooOnlyForWMSGetFeatureInfo"
+    TOLERANCE 5
+    TOLERANCEUNITS PIXELS
+    CLASS
+        NAME "Restricted"
+        STYLE
+            SYMBOL "demo_circle"
+            SIZE 20
+            COLOR 230 0 92
+        END
+    END
+END
