@@ -1,5 +1,5 @@
 import { Page } from '@playwright/test';
-import { test, expect } from './support/fixtures';
+import { test, expect, openApp } from './support/fixtures';
 import { centerMap, clickOnMap, DEMO, getState, OAPIF_URL, toolbarButton, treeItem } from './support/helpers';
 import { dragOnMap } from './support/drawing';
 import {
@@ -11,6 +11,7 @@ import {
   lineString,
   lv95ToWgs84,
   openEditPanel,
+  patchSchema,
   point,
   polygon,
   selectEditLayer,
@@ -251,6 +252,72 @@ test.describe('Editing', () => {
       });
     });
   }
+
+  test('#56 Order of the attributes (x-ogc-propertySeq)', async ({ context, testFeatures }) => {
+    const order = ['code', 'born_when', 'details', 'status', 'id', 'state', 'parent_ref'];
+    await patchSchema(context, POINT, Object.fromEntries(order.map((name, i) => [name, { 'x-ogc-propertySeq': i }])));
+    const page = await openApp(context, { loggedIn: true });
+    await editNewPoint(page, testFeatures);
+    const fields = await page.locator('girafe-edit-form [id^="form-"]').evaluateAll((elements) => elements.map((e) => e.id));
+    expect(fields).toEqual(order.map((name) => `form-${name}`));
+  });
+
+  test('#57 Read-only attributes (readOnly)', async ({ context, request, testFeatures }) => {
+    await patchSchema(context, POINT, { code: { readOnly: true }, state: { readOnly: true } });
+    const page = await openApp(context, { loggedIn: true });
+    const id = await editNewPoint(page, testFeatures, { code: 'ABC', state: 'OPEN' });
+
+    await test.step('The read-only attributes are displayed, but not editable', async () => {
+      await expect(formField(page, 'code')).toHaveValue('ABC');
+      await expect(formField(page, 'state')).toHaveValue('OPEN');
+      for (const name of ['id', 'code', 'state']) {
+        await expect(formField(page, name)).toBeDisabled();
+      }
+      await expect(page.locator('girafe-edit-form .read-only-icon')).toHaveCount(3);
+      await expect(formField(page, 'details')).toBeEditable();
+    });
+
+    await test.step('Save another attribute: the read-only ones keep their values', async () => {
+      const details = `${testFeatures.details}-b`;
+      await formField(page, 'details').fill(details);
+      await save(page);
+      expect((await getFeature(request, POINT, id)).properties).toMatchObject({ details, code: 'ABC', state: 'OPEN' });
+    });
+  });
+
+  test('#58 Enumerations (enum of PostgreSQL and oneOf)', async ({ page, request, testFeatures }) => {
+    const id = await editNewPoint(page, testFeatures, { state: 'OPEN', status: 'WIP' });
+    const options = (name: string) =>
+      formField(page, name)
+        .locator('option:not([disabled])')
+        .evaluateAll((elements) => elements.map((e) => [(e as HTMLOptionElement).value, e.textContent!.trim()]));
+
+    await test.step('The attributes are lists of values, with the current one selected', async () => {
+      expect(await options('state')).toEqual(['OPEN', 'CLOSED', 'UNKNOWN'].map((value) => [value, value]));
+      expect(await options('status')).toEqual([
+        ['PUBLISHED', 'Published'],
+        ['UNKNOWN', 'Unknown'],
+        ['WIP', 'Work in progress']
+      ]);
+      await expect(formField(page, 'state')).toHaveValue('OPEN');
+      await expect(formField(page, 'status')).toHaveValue('WIP');
+    });
+
+    await test.step('Select other values and save: they are stored', async () => {
+      await formField(page, 'state').selectOption('CLOSED');
+      await formField(page, 'status').selectOption({ label: 'Published' });
+      const update = page.waitForRequest((r) => ['PUT', 'PATCH'].includes(r.method()) && r.url().includes(`/items/${id}`));
+      await save(page);
+      expect((await update).postDataJSON().properties).toMatchObject({ state: 'CLOSED', status: 'PUBLISHED' });
+      // QGIS Server returns the title of the value
+      expect((await getFeature(request, POINT, id)).properties).toMatchObject({ state: 'CLOSED', status: 'Published' });
+    });
+  });
+
+  // Fails on purpose until it is implemented, unlike the test.fixme of the other missing features
+  test('#59 Low level editing tools', () => {
+    throw new Error('Not implemented in GeoGirafe');
+  });
 
   test('#60 Select overlapping polygons', async ({ page, testFeatures }) => {
     const { at, center, details } = testFeatures;

@@ -1,5 +1,5 @@
-import { APIRequestContext, expect, Page } from '@playwright/test';
-import { OAPIF_URL, treeItem, DEMO } from './helpers';
+import { APIRequestContext, BrowserContext, expect, Page } from '@playwright/test';
+import { DEMO, OAPIF_URL, patchJsonResponse, treeItem } from './helpers';
 import { expandGroup } from './layertree';
 
 /** EPSG:2056 in, WGS84 out (OAPIF GeoJSON CRS) */
@@ -105,6 +105,15 @@ export async function deleteFeatures(
       await request.delete(`${OAPIF_URL}/collections/${collection}/items/${id}`);
     }
   }
+}
+
+/** Simulates another configuration of the fields in QGIS: keywords merged into the schema, by property */
+export async function patchSchema(context: BrowserContext, collection: string, keywords: Record<string, object>) {
+  await patchJsonResponse(context, `**/collections/${collection}/schema*`, ({ properties }) => {
+    for (const [name, values] of Object.entries(keywords)) {
+      Object.assign(properties[name], values);
+    }
+  });
 }
 
 export function editPanel(page: Page) {

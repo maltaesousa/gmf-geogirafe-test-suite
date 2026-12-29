@@ -1,12 +1,5 @@
 # Tests non réalisables ou non compréhensibles
 
-## Editing
-
-- **#56** editingAttributesOrder metadata controls the order of the columns while editing — Métadonnée editingAttributesOrder de l'édition WFS ngeo sur la couche « polygon » de la démo ; l'édition OAPIF de GeoGirafe est pilotée par le schéma de la collection.
-- **#57** readonlyAttributes metadata controls attributes that will be displayed in editing form but are readonly — Métadonnée readonlyAttributes de l'édition WFS ngeo sur la couche « polygon » de la démo ; non applicable à l'édition OAPIF des données locales.
-- **#58** Editing enumerations (editingEnumerations metadata) — Métadonnée editingEnumerations des couches « line » / « point » de la démo ; non applicable à l'édition OAPIF des données locales.
-- **#59** Low level editing tools — Nécessite le thème « Edit » et le groupe « Snapping » de la démo, avec couches accrochables configurées.
-
 ## Filters
 
 - **#76** Save a custom filter — La gestion des filtres sauvegardés (sauvegarde, nommage) n'existe pas dans le filtre avancé de GeoGirafe.
