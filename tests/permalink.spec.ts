@@ -2,9 +2,10 @@ import { Page } from '@playwright/test';
 import { test, expect } from './support/fixtures';
 import { centerMap, DEMO, getState, getView, openPanel, patchConfig, patchThemes } from './support/helpers';
 import { drawnFeatures } from './support/drawing';
-import { activateDemoLayers, activateLayer, expandGroup, layerStates, treeButton } from './support/layertree';
+import { activateDemoLayers, activateLayer, expandGroup, layerState, layerStates, treeButton } from './support/layertree';
 import { generateShortLink, longShareLink, openInNewContext, rewriteShareLink } from './support/permalink';
 import { selectedFeatures } from './support/query';
+import { openTimeWidget, showTimeLayer, visibleBars } from './support/time';
 
 const SEED = DEMO.seedPoint;
 
@@ -182,6 +183,29 @@ test.describe('Permalink', () => {
       await test.step('The background selector is not visible', async () => {
         await expect(page.locator('girafe-basemap button[tip="Select basemap"]')).toBeHidden();
       });
+    });
+  });
+
+  test('#140 Shortlink with time layers', async ({ page, browser }) => {
+    // With a default date, to tell the shared one apart
+    const layer = 'demo_time_month';
+    let shortLink = '';
+    await test.step('Activate a time layer, change its date and share the map', async () => {
+      await showTimeLayer(page, layer);
+      await expect.poll(() => visibleBars(page), 'Default date').toEqual([5]);
+      const { lower, lowerLabel } = await openTimeWidget(page, layer);
+      await lower.fill('3');
+      await expect(lowerLabel).toHaveValue('2024-04');
+      await expect.poll(() => visibleBars(page)).toEqual([3]);
+      shortLink = await generateShortLink(page);
+    });
+    await test.step('Open the link in a new tab: only the shared date is displayed', async () => {
+      const other = await openInNewContext(browser, shortLink);
+      await expect.poll(() => layerState(other, layer, 'active')).toBe(true);
+      await expect.poll(() => visibleBars(other)).toEqual([3]);
+      const { lowerLabel } = await openTimeWidget(other, layer);
+      await expect(lowerLabel).toHaveValue('2024-04');
+      await other.context().close();
     });
   });
 

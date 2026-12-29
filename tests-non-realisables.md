@@ -7,15 +7,9 @@
 - **#78** Load and change a custom filter — La gestion des filtres sauvegardés (écrasement) n'existe pas dans le filtre avancé de GeoGirafe.
 - **#79** Remove custom filters — La gestion des filtres sauvegardés (suppression) n'existe pas dans le filtre avancé de GeoGirafe.
 
-## Navigation
-
-- **#123** Verify that the tiles with scale/query limite are working at high and low zoom levels. — Couche WMTS « Alpine Convention » avec limites d'échelle et interrogation, absente des données de démo.
-- **#127** On the bookmark menu, navigation history is working — Le composant d'historique de navigation et de gestion des signets n'est pas inclus dans le frontend généré par le template GeoGirafe.
-
 ## Permalink
 
 - **#134** ?dim_FLOOR=*&lang=fr&baselayer_ref=OSM map&baselayer_opacity=0&tree_time_osm_time_r_dp=2006-01%2F2013-12&tree_time_OSM functions=2006-01%2F2013-12&tree_time_osm_time_r_dp_2=2006-01%2F2013-12&tree_groups=QGIS server%2CPrivate group%2CQGIS server no WFS&tree_group_layers_Private group=osm_firestations_restricted — Permalien de l'instance de démo (couches QGIS server, Private group, OSM functions, dimension FLOOR…), absent des données locales ; pas de résultat attendu décrit.
-- **#140** Shortlink with time layers — Nécessite des couches temporelles ; aucun résultat attendu décrit.
 
 ## Print
 
