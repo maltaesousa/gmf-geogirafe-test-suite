@@ -7,14 +7,6 @@
 - **#78** Load and change a custom filter — La gestion des filtres sauvegardés (écrasement) n'existe pas dans le filtre avancé de GeoGirafe.
 - **#79** Remove custom filters — La gestion des filtres sauvegardés (suppression) n'existe pas dans le filtre avancé de GeoGirafe.
 
-## Layertree
-
-- **#91** Layer tree radio buttons (exclusiveGroup metadata) — Nécessite un groupe exclusif (métadonnée exclusiveGroup, groupe « Layers-exclusive »), absent des données de démo.
-- **#99** In sub-group "OSM time" activate some layers. — Nécessite des couches temporelles (sous-groupe « OSM time »), absentes des données de démo.
-- **#104** WMTS Layers is behaving correctly in layer tree — Nécessite une couche WMTS (« Main roads network »), absente des données de démo.
-- **#106** Layertree is translated — Les noms de couches des données de démo ne sont pas traduits, la différence fr / en n'est pas vérifiable.
-- **#111** https://geomapfish-demo-fix-me.camptocamp.com? — Fond de plan par défaut par thème (thèmes « Cadastre » / « Demo » de la démo), non configuré localement.
-
 ## Mapillary
 
 - **#118** 1. Open the Streetview-Panel — Mapillary : nécessite une clé / configuration Mapillary, absente de l'environnement local.

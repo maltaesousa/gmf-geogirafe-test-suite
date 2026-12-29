@@ -1,6 +1,7 @@
 import { test, expect } from './support/fixtures';
 import type { Page } from '@playwright/test';
 import {
+  activeBasemapNames,
   boundingBox,
   centerMap,
   DEMO,
@@ -12,10 +13,6 @@ import {
   waitForMapRendered
 } from './support/helpers';
 import { activateLayer, expandGroup, layerState, wmsLayersOnMap } from './support/layertree';
-
-async function activeBasemapNames(page: Page): Promise<string[]> {
-  return page.evaluate(() => (document as any).geogirafe.state.activeBasemaps.map((b: any) => b.name));
-}
 
 /** Non-transparent pixels */
 async function drawnPixels(page: Page): Promise<number> {

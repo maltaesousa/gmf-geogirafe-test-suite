@@ -1,7 +1,18 @@
 import { BrowserContext, Page } from '@playwright/test';
 import { test, expect, openApp } from './support/fixtures';
 import { baseURL } from '../playwright.config';
-import { centerMap, DEMO, getView, patchConfig, patchTreeItem, waitForApp, waitForMapRendered } from './support/helpers';
+import {
+  activeBasemapNames,
+  centerMap,
+  DEMO,
+  expectImagesToDiffer,
+  getView,
+  mapScreenshot,
+  patchConfig,
+  patchTreeItem,
+  waitForApp,
+  waitForMapRendered
+} from './support/helpers';
 import {
   activateLayer,
   answerConfirm,
@@ -12,6 +23,7 @@ import {
   displayedThemes,
   expandGroup,
   layerState,
+  layerStates,
   openThemeSelector,
   themeCard,
   treeButton,
@@ -20,6 +32,7 @@ import {
   wmsLayersOnMap
 } from './support/layertree';
 import { queryAt, selectedFeatures } from './support/query';
+import { setSelectPreference } from './support/ui';
 
 /** Demo layers are drawn with details */
 const DETAIL_RESOLUTION = 1;
@@ -44,6 +57,37 @@ async function openAppInAddMode(context: BrowserContext) {
 }
 
 test.describe('Layertree', () => {
+  test('#91 Exclusive group: only one active layer at a time', async ({ page }) => {
+    const { theme, group, layers } = DEMO.exclusive;
+    const [points, lines] = layers;
+    const activeLayers = async () => {
+      const states = await layerStates(page);
+      return layers.filter((layer) => states[`${theme}/${group}/${layer}`] === 'on');
+    };
+    const layersOnMap = async () => (await wmsLayersOnMap(page)).map((l) => l.layers);
+    await chooseTheme(page, theme);
+    await expandGroup(page, group);
+
+    await test.step('Activate a layer: it appears on the map', async () => {
+      await activateLayer(page, points);
+      await expect.poll(activeLayers).toEqual([points]);
+      await expect.poll(layersOnMap).toEqual([points]);
+    });
+
+    await test.step('Activate another layer: the first one is deactivated', async () => {
+      await activateLayer(page, lines);
+      await expect.poll(activeLayers).toEqual([lines]);
+      await expect.poll(layersOnMap).toEqual([lines]);
+    });
+
+    await test.step('Deactivate the group, then activate it: only one layer is active', async () => {
+      await treeButton(page, group, 'Activate / Deactivate').click();
+      await expect.poll(activeLayers).toEqual([]);
+      await treeButton(page, group, 'Activate / Deactivate').click();
+      await expect.poll(activeLayers).toHaveLength(1);
+    });
+  });
+
   test('#92 Layer with errors shows an error icon', async ({ page, context }) => {
     await test.step('The WMS server returns an error for the layer images', async () => {
       await context.route(/mapserv_proxy.*REQUEST=GetMap/i, (route) => route.fulfill({ status: 500, body: 'error' }));
@@ -312,6 +356,29 @@ test.describe('Layertree', () => {
     });
   });
 
+  test('#106 Layertree is translated', async ({ page }) => {
+    const { theme, group, layers } = DEMO.exclusive;
+    // Same texts as in setup/locale
+    const translations = {
+      en: ['Exclusive demo', 'One layer at a time', 'Demo points', 'Demo lines', 'Demo polygons'],
+      fr: ['Démo exclusive', 'Une couche à la fois', 'Points de démo', 'Lignes de démo', 'Polygones de démo'],
+      de: ['Exklusive Demo', 'Eine Ebene auf einmal', 'Demopunkte', 'Demolinien', 'Demopolygone']
+    };
+    await chooseTheme(page, theme);
+    await expandGroup(page, group);
+
+    for (const [language, labels] of Object.entries(translations)) {
+      await test.step(`Language "${language}": the names are translated in the layertree and in the theme selector`, async () => {
+        await setSelectPreference(page, 'language', language);
+        for (const [i, name] of [theme, group, ...layers].entries()) {
+          await expect(treeElement(page, name).locator(':scope > #container > header span.gg-tree-label')).toHaveText(labels[i]);
+        }
+        await openThemeSelector(page);
+        await expect(themeCard(page, theme).locator('span.theme-name')).toHaveText(labels[0]);
+      });
+    }
+  });
+
   test('#107 Theme selection in additive mode with info to user', async ({ context }) => {
     const page = await openAppInAddMode(context);
 
@@ -385,6 +452,23 @@ test.describe('Layertree', () => {
 
     await test.step('#250 The window title is the configured one', async () => {
       await expect(page.locator('girafe-info-window #header .title')).toHaveText(title);
+    });
+  });
+
+  test('#111 Default background of a theme', async ({ page }) => {
+    await expect.poll(() => activeBasemapNames(page)).toEqual(['OpenStreetMap']);
+    const before = await mapScreenshot(page);
+
+    await test.step('Choose a theme with a default background: the background changes', async () => {
+      await chooseTheme(page, DEMO.exclusive.theme);
+      await expect.poll(() => activeBasemapNames(page)).toEqual([DEMO.exclusive.basemap]);
+      expectImagesToDiffer(before, await mapScreenshot(page), 'The map background has changed');
+    });
+
+    await test.step('Choose a theme without default background: the background is kept', async () => {
+      await chooseTheme(page, DEMO.theme);
+      await expect(treeElement(page, DEMO.theme)).toBeVisible();
+      expect(await activeBasemapNames(page)).toEqual([DEMO.exclusive.basemap]);
     });
   });
 

@@ -1,7 +1,8 @@
 """
 Configure the GeoGirafe frontend (front/public/config.json.tmpl) for the demo data in EPSG:2056,
 with the GeoMapFish login, print, share, search and contact (feedback service), the swisstopo 3D map,
-the LiDAR profiles (pytree), and the no_redirect permalink parameter (front/src/main.ts).
+the LiDAR profiles (pytree), the translations of the project, and the no_redirect permalink parameter
+(front/src/main.ts).
 
 Usage: configure_front.py <config.json.tmpl> <host name of the application>
 """
@@ -39,6 +40,13 @@ config["search"] = {
 }
 
 config["lidar"] = {"url": f"{backend_url}pytree"}
+
+# The last file wins: the texts of GeoGirafe are kept, the project ones add the names of the layertree
+for lang in ("en", "fr", "de"):
+    project_file = f"{backend_url}static/dummy/{lang}.json"
+    files = config["languages"]["translations"][lang]
+    if project_file not in files:
+        files.insert(0, project_file)
 
 config["themes"]["defaultTheme"] = "demo"
 config["basemaps"]["SwissTopoVectorTiles"] = True

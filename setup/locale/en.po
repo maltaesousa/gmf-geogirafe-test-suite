@@ -1,0 +1,20 @@
+msgid ""
+msgstr ""
+"Language: en\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "demo_exclusive"
+msgstr "Exclusive demo"
+
+msgid "demo_exclusive_group"
+msgstr "One layer at a time"
+
+msgid "demo_exclusive_points"
+msgstr "Demo points"
+
+msgid "demo_exclusive_lines"
+msgstr "Demo lines"
+
+msgid "demo_exclusive_polygons"
+msgstr "Demo polygons"

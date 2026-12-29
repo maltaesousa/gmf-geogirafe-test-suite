@@ -207,6 +207,7 @@ if [ -f front/public/config.json.tmpl ]; then
     fail 'The GeoGirafe configuration failed.'
 fi
 python3 "$suite_dir/setup/configure_headers.py" geoportal/vars.yaml || fail 'The HTTP headers configuration failed.'
+python3 "$suite_dir/setup/configure_locale.py" geoportal || fail 'The translations configuration failed.'
 
 # pgAdmin at /pg_admin: the project overrides the HAProxy template of the geomapfish-config image
 gmf_config_version="$(sed -n 's/^GEOMAPFISH_MAIN_MINOR_VERSION=\(.*[^[:space:]]\)[[:space:]]*$/\1/p' env.default)"

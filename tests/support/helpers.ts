@@ -66,6 +66,13 @@ export const DEMO = {
   },
   /** Shaded surface model on sitn.ne.ch, 92 GB: never download the whole file */
   cog: { theme: 'demo_cog_theme', group: 'demo_cog_group', layer: 'demo_cog' },
+  /** Theme with a default background (functionality default_basemap), translated in setup/locale */
+  exclusive: {
+    theme: 'demo_exclusive',
+    group: 'demo_exclusive_group',
+    layers: ['demo_exclusive_points', 'demo_exclusive_lines', 'demo_exclusive_polygons'],
+    basemap: 'demo_pixelkarte'
+  },
   /** Swisstopo WMTS of the admin group background */
   opacityBasemap: 'demo_swissimage',
   seedPoint: [2558089.71, 1210934.77] as [number, number],
@@ -250,6 +257,10 @@ export async function getState<T = any>(page: Page, path: string): Promise<T> {
 export async function selectBasemap(page: Page, name: string) {
   await page.locator('girafe-basemap button[tip="Select basemap"]').click();
   await page.locator(`girafe-basemap #container button:has(span[i18n="${name}"])`).click();
+}
+
+export async function activeBasemapNames(page: Page): Promise<string[]> {
+  return page.evaluate(() => (document as any).geogirafe.state.activeBasemaps.map((b: any) => b.name));
 }
 
 export async function setLanguage(page: Page, language: string) {

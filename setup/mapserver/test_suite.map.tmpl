@@ -233,3 +233,80 @@ LAYER
     DATA "geom FROM (SELECT id, name, date, geom FROM demo.demo_time WHERE series = 'hour') AS foo USING UNIQUE id USING srid=${SRID}"
     INCLUDE "demo_time_layer.inc"
 END
+
+# Layers of the exclusive group. GeoGirafe finds the layers of the tree by their server layer: don't share them
+# with other layers of the admin.
+LAYER
+    NAME "demo_exclusive_points"
+    TYPE POINT
+    STATUS ON
+    METADATA
+        "wms_title" "demo_exclusive_points"
+        "wms_srs" "EPSG:${SRID}"
+    END
+    PROJECTION
+        "init=epsg:${SRID}"
+    END
+    CONNECTIONTYPE POSTGIS
+    CONNECTION "user=${PGUSER} password=${PGPASSWORD} dbname=${PGDATABASE} host=${PGHOST} port=${PGPORT} sslmode=${PGSSLMODE}"
+    PROCESSING "CLOSE_CONNECTION=DEFER"
+    DATA "geom FROM (SELECT 1 AS id, ST_SetSRID(ST_MakePoint(2558000, 1211000), ${SRID}) AS geom) AS foo USING UNIQUE id USING srid=${SRID}"
+    EXTENT 2420000 1030000 2900000 1350000
+    CLASS
+        NAME "demo_exclusive_points"
+        STYLE
+            SYMBOL "demo_circle"
+            SIZE 20
+            COLOR 230 120 0
+        END
+    END
+END
+
+LAYER
+    NAME "demo_exclusive_lines"
+    TYPE LINE
+    STATUS ON
+    METADATA
+        "wms_title" "demo_exclusive_lines"
+        "wms_srs" "EPSG:${SRID}"
+    END
+    PROJECTION
+        "init=epsg:${SRID}"
+    END
+    CONNECTIONTYPE POSTGIS
+    CONNECTION "user=${PGUSER} password=${PGPASSWORD} dbname=${PGDATABASE} host=${PGHOST} port=${PGPORT} sslmode=${PGSSLMODE}"
+    PROCESSING "CLOSE_CONNECTION=DEFER"
+    DATA "geom FROM (SELECT 1 AS id, ST_SetSRID(ST_MakeLine(ST_MakePoint(2555000, 1209000), ST_MakePoint(2561000, 1213000)), ${SRID}) AS geom) AS foo USING UNIQUE id USING srid=${SRID}"
+    EXTENT 2420000 1030000 2900000 1350000
+    CLASS
+        NAME "demo_exclusive_lines"
+        STYLE
+            COLOR 0 150 80
+            WIDTH 4
+        END
+    END
+END
+
+LAYER
+    NAME "demo_exclusive_polygons"
+    TYPE POLYGON
+    STATUS ON
+    METADATA
+        "wms_title" "demo_exclusive_polygons"
+        "wms_srs" "EPSG:${SRID}"
+    END
+    PROJECTION
+        "init=epsg:${SRID}"
+    END
+    CONNECTIONTYPE POSTGIS
+    CONNECTION "user=${PGUSER} password=${PGPASSWORD} dbname=${PGDATABASE} host=${PGHOST} port=${PGPORT} sslmode=${PGSSLMODE}"
+    PROCESSING "CLOSE_CONNECTION=DEFER"
+    DATA "geom FROM (SELECT 1 AS id, ST_SetSRID(ST_MakeEnvelope(2556000, 1209500, 2560000, 1212500), ${SRID}) AS geom) AS foo USING UNIQUE id USING srid=${SRID}"
+    EXTENT 2420000 1030000 2900000 1350000
+    CLASS
+        NAME "demo_exclusive_polygons"
+        STYLE
+            COLOR 120 60 200
+        END
+    END
+END

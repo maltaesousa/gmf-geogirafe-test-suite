@@ -754,3 +754,68 @@ WHERE f.name IN ('desktop', 'mobile') AND t.type = 'theme' AND t.name = 'demo_co
 INSERT INTO main.interface_layer (interface_id, layer_id)
 SELECT f.id, l.id FROM main.interface f, main.treeitem l
 WHERE f.name IN ('desktop', 'mobile') AND l.type = 'l_cog' AND l.name = 'demo_cog';
+
+-- Exclusive group, in a theme with its own default background
+
+WITH item AS (
+    INSERT INTO main.treeitem (type, name) VALUES ('l_wmts', 'demo_pixelkarte') RETURNING id
+), layer AS (
+    INSERT INTO main.layer (id, public) SELECT id, true FROM item RETURNING id
+)
+INSERT INTO main.layer_wmts (id, url, layer, image_type)
+SELECT id, 'https://wmts.geo.admin.ch/EPSG/2056/1.0.0/WMTSCapabilities.xml', 'ch.swisstopo.pixelkarte-grau', 'image/jpeg'
+FROM layer;
+
+WITH item AS (
+    INSERT INTO main.treeitem (type, name)
+    VALUES ('l_wms', 'demo_exclusive_points'), ('l_wms', 'demo_exclusive_lines'), ('l_wms', 'demo_exclusive_polygons')
+    RETURNING id, name
+), layer AS (
+    INSERT INTO main.layer (id, public) SELECT id, true FROM item
+)
+INSERT INTO main.layer_wms (id, ogc_server_id, layer)
+SELECT id, (SELECT id FROM main.ogc_server WHERE name = 'MapServer'), name FROM item;
+
+WITH item AS (
+    INSERT INTO main.treeitem (type, name) VALUES ('group', 'demo_exclusive_group') RETURNING id
+), grp AS (
+    INSERT INTO main.treegroup (id) SELECT id FROM item RETURNING id
+)
+INSERT INTO main.layergroup (id) SELECT id FROM grp;
+
+INSERT INTO main.metadata (name, value, item_id)
+SELECT 'exclusiveGroup', 'true', id FROM main.treeitem WHERE type = 'group' AND name = 'demo_exclusive_group';
+
+WITH item AS (
+    INSERT INTO main.treeitem (type, name) VALUES ('theme', 'demo_exclusive') RETURNING id
+), grp AS (
+    INSERT INTO main.treegroup (id) SELECT id FROM item RETURNING id
+)
+INSERT INTO main.theme (id, ordering, public) SELECT id, 8, true FROM grp;
+
+INSERT INTO main.layergroup_treeitem (treegroup_id, treeitem_id, ordering)
+SELECT g.id, i.id, v.ordering
+FROM (VALUES
+    ('group', 'background', 'l_wmts', 'demo_pixelkarte', 1),
+    ('theme', 'demo_exclusive', 'group', 'demo_exclusive_group', 0),
+    ('group', 'demo_exclusive_group', 'l_wms', 'demo_exclusive_points', 0),
+    ('group', 'demo_exclusive_group', 'l_wms', 'demo_exclusive_lines', 1),
+    ('group', 'demo_exclusive_group', 'l_wms', 'demo_exclusive_polygons', 2)
+) AS v (group_type, group_name, item_type, item_name, ordering)
+JOIN main.treeitem g ON g.type = v.group_type AND g.name = v.group_name
+JOIN main.treeitem i ON i.type = v.item_type AND i.name = v.item_name;
+
+WITH f AS (
+    INSERT INTO main.functionality (name, value) VALUES ('default_basemap', 'demo_pixelkarte') RETURNING id
+)
+INSERT INTO main.theme_functionality (theme_id, functionality_id)
+SELECT t.id, f.id FROM main.treeitem t, f WHERE t.type = 'theme' AND t.name = 'demo_exclusive';
+
+INSERT INTO main.interface_theme (interface_id, theme_id)
+SELECT f.id, t.id FROM main.interface f, main.treeitem t
+WHERE f.name IN ('desktop', 'mobile') AND t.type = 'theme' AND t.name = 'demo_exclusive';
+
+INSERT INTO main.interface_layer (interface_id, layer_id)
+SELECT f.id, l.id FROM main.interface f, main.treeitem l
+WHERE f.name IN ('desktop', 'mobile')
+    AND (l.type = 'l_wmts' AND l.name = 'demo_pixelkarte' OR l.type = 'l_wms' AND l.name LIKE 'demo\_exclusive\_%');
