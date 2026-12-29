@@ -1,7 +1,8 @@
-import { devices } from '@playwright/test';
+import { chromium, devices } from '@playwright/test';
 import { test, expect, openApp, skipOnboardingTour } from './support/fixtures';
 import { boundingBox, DEMO, getState, patchTreeItem } from './support/helpers';
 import { layerState, treeNames } from './support/layertree';
+import { BROWSER_ARGS } from './support/localhost-dns';
 
 // Without defaultBrowserType, to stay on Chromium
 const { defaultBrowserType: _browser, ...pixel7 } = devices['Pixel 7'];
@@ -56,6 +57,60 @@ test.describe('Mobile', () => {
       const shared = await page.evaluate(() => (window as any).__shared[0]);
       expect(shared.url).toBe(shortUrls.at(-1));
     });
+  });
+
+  test('#247 PWA: the application can be installed', async ({ baseURL }, testInfo) => {
+    // The default headless shell never reports installability errors, and an incognito context can't install
+    const context = await chromium.launchPersistentContext(testInfo.outputPath('profile'), {
+      ...pixel7,
+      channel: 'chromium',
+      baseURL,
+      locale: 'en-US',
+      ignoreHTTPSErrors: true,
+      serviceWorkers: 'allow',
+      args: BROWSER_ARGS
+    });
+    try {
+      const page = await openApp(context, { path: 'mobile' });
+      const cdp = await context.newCDPSession(page);
+      const { url: manifestUrl, data } = await cdp.send('Page.getAppManifest');
+      const manifest: { name: string; display: string; start_url: string; icons: { src: string; sizes: string }[] } = JSON.parse(data!);
+
+      await test.step('The browser can install the application', async () => {
+        expect((await cdp.send('Page.getInstallabilityErrors')).installabilityErrors).toEqual([]);
+        expect(manifest).toMatchObject({ name: 'GeoGirafe', display: 'fullscreen' });
+      });
+
+      await test.step('The icons have the size of the manifest', async () => {
+        const sizes = await page.evaluate(
+          (urls: string[]) =>
+            Promise.all(
+              urls.map(async (url) => {
+                const image = new Image();
+                image.src = url;
+                await image.decode();
+                return `${image.naturalWidth}x${image.naturalHeight}`;
+              })
+            ),
+          manifest.icons.map((icon) => new URL(icon.src, manifestUrl).href)
+        );
+        expect(sizes).toEqual(manifest.icons.map((icon) => icon.sizes));
+      });
+
+      await test.step('The service worker is active', async () => {
+        await expect
+          .poll(() => page.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.active?.state))
+          .toBe('activated');
+      });
+
+      await test.step('The start page of the installed application is the mobile interface, with the default theme', async () => {
+        const installed = await openApp(context, { path: new URL(manifest.start_url, manifestUrl).href });
+        await expect(installed.locator('girafe-display-menu-button-mobile')).toBeVisible();
+        await expect.poll(() => treeNames(installed)).toContain(DEMO.theme);
+      });
+    } finally {
+      await context.close();
+    }
   });
 
   test('#248 Mobile themes selector and layers', async ({ context }) => {

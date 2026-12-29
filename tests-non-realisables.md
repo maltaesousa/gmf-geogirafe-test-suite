@@ -7,10 +7,6 @@
 - **#78** Load and change a custom filter — La gestion des filtres sauvegardés (écrasement) n'existe pas dans le filtre avancé de GeoGirafe.
 - **#79** Remove custom filters — La gestion des filtres sauvegardés (suppression) n'existe pas dans le filtre avancé de GeoGirafe.
 
-## Mobile
-
-- **#247** PWA — Installation d'une PWA sur l'écran d'accueil d'un appareil mobile : hors du périmètre de Playwright.
-
 ## Navigation
 
 - **#123** Verify that the tiles with scale/query limite are working at high and low zoom levels. — Couche WMTS « Alpine Convention » avec limites d'échelle et interrogation, absente des données de démo.
@@ -55,3 +51,15 @@
 - **#190** (Editing) : bascule vers un fond de plan en tuiles vectorielles et création de géométries 3D non couvertes.
 - **#204** (Authentication) : partie loginMode = « oidc » : pas de fournisseur OpenID Connect.
 - **#246** (Mobile) : la boîte de partage du système est simulée (navigator.share).
+
+## Tests manuels
+
+### #247 PWA sur un téléphone
+
+Prérequis : une instance accessible depuis le téléphone, avec un certificat HTTPS valide.
+
+1. Ouvrir `/mobile` dans Chrome (Android) ou Safari (iPhone).
+2. Installer l'application : menu ⋮ > « Ajouter à l'écran d'accueil » (Android), Partager > « Sur l'écran d'accueil » (iPhone). → L'icône et le nom « GeoGirafe » sont sur l'écran d'accueil.
+3. Ouvrir l'application par son icône. → L'interface mobile s'affiche sans la barre d'adresse du navigateur, avec le thème par défaut.
+4. Se connecter, puis fermer et rouvrir l'application. → La connexion aboutit et on reste dans l'application installée.
+5. Partager la carte et ouvrir le lien court. → La carte partagée s'affiche.
