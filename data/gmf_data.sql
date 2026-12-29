@@ -636,3 +636,81 @@ JOIN main.treeitem i ON i.name = v.name;
 INSERT INTO main.interface_theme (interface_id, theme_id)
 SELECT f.id, t.id FROM main.interface f, main.treeitem t
 WHERE f.name IN ('desktop', 'mobile') AND t.type = 'theme' AND t.name = 'demo_disclaimer';
+
+-- Time layers: one bar of 20 m per date, side by side and higher and higher
+
+CREATE TABLE demo.demo_time (
+    id serial PRIMARY KEY,
+    series text NOT NULL,
+    name text NOT NULL,
+    date timestamp NOT NULL,
+    geom geometry(Polygon, 2056) NOT NULL
+);
+
+INSERT INTO demo.demo_time (series, name, date, geom)
+SELECT s.series, to_char(d.date, s.format), d.date,
+    ST_MakeEnvelope(2550000 + 20 * (d.n - 1), 1205000, 2550000 + 20 * d.n, 1205100 + 5 * d.n, 2056)
+FROM (VALUES
+    ('year', 'YYYY', '2015-01-01', '2024-01-01', '1 year'),
+    ('month', 'YYYY-MM', '2024-01-01', '2024-12-01', '1 month'),
+    ('day', 'YYYY-MM-DD', '2024-06-01', '2024-06-30', '1 day'),
+    ('hour', 'YYYY-MM-DD HH24:MI', '2024-06-01', '2024-06-03', '1 hour')
+) AS s (series, format, first, last, step),
+    generate_series(s.first::timestamp, s.last::timestamp, s.step::interval) WITH ORDINALITY AS d (date, n);
+
+WITH item AS (
+    INSERT INTO main.treeitem (type, name) VALUES ('theme', 'demo_time') RETURNING id
+), grp AS (
+    INSERT INTO main.treegroup (id) SELECT id FROM item RETURNING id
+)
+INSERT INTO main.theme (id, ordering, public) SELECT id, 6, true FROM grp;
+
+WITH item AS (
+    INSERT INTO main.treeitem (type, name) VALUES ('group', 'demo_time_group') RETURNING id
+), grp AS (
+    INSERT INTO main.treegroup (id) SELECT id FROM item RETURNING id
+)
+INSERT INTO main.layergroup (id) SELECT id FROM grp;
+
+INSERT INTO main.treeitem (type, name)
+VALUES
+    ('l_wms', 'demo_time_year'), ('l_wms', 'demo_time_month'), ('l_wms', 'demo_time_day'),
+    ('l_wms', 'demo_time_day_picker'), ('l_wms', 'demo_time_range_hour'), ('l_wms', 'demo_time_range_minute');
+
+INSERT INTO main.layer (id, public)
+SELECT id, true FROM main.treeitem WHERE type = 'l_wms' AND name LIKE 'demo\_time\_%';
+
+INSERT INTO main.layer_wms (id, ogc_server_id, layer, time_mode, time_widget)
+SELECT i.id, s.id, i.name,
+    CASE WHEN i.name LIKE '%\_range\_%' THEN 'range' ELSE 'value' END,
+    CASE WHEN i.name IN ('demo_time_day_picker', 'demo_time_range_minute') THEN 'datepicker' ELSE 'slider' END
+FROM main.treeitem i, main.ogc_server s
+WHERE i.type = 'l_wms' AND i.name LIKE 'demo\_time\_%' AND s.name = 'MapServer';
+
+-- The queries are filtered on this attribute
+INSERT INTO main.metadata (name, value, item_id)
+SELECT 'timeAttribute', 'date', id FROM main.treeitem WHERE type = 'l_wms' AND name LIKE 'demo\_time\_%';
+
+INSERT INTO main.interface_layer (interface_id, layer_id)
+SELECT f.id, i.id FROM main.interface f, main.treeitem i
+WHERE f.name IN ('desktop', 'mobile') AND i.type = 'l_wms' AND i.name LIKE 'demo\_time\_%';
+
+INSERT INTO main.interface_theme (interface_id, theme_id)
+SELECT f.id, t.id FROM main.interface f, main.treeitem t
+WHERE f.name IN ('desktop', 'mobile') AND t.type = 'theme' AND t.name = 'demo_time';
+
+-- The layer of another OGC server makes the group mixed: each layer has its own time widget, not the group
+INSERT INTO main.layergroup_treeitem (treegroup_id, treeitem_id, ordering)
+SELECT g.id, i.id, v.ordering
+FROM (VALUES
+    ('theme', 'demo_time', 'group', 'demo_time_group', 0),
+    ('group', 'demo_time_group', 'l_wms', 'demo_time_year', 0),
+    ('group', 'demo_time_group', 'l_wms', 'demo_time_month', 1),
+    ('group', 'demo_time_group', 'l_wms', 'demo_time_day', 2),
+    ('group', 'demo_time_group', 'l_wms', 'demo_time_day_picker', 3),
+    ('group', 'demo_time_group', 'l_wms', 'demo_time_range_hour', 4),
+    ('group', 'demo_time_group', 'l_wms', 'demo_time_range_minute', 5),
+    ('group', 'demo_time_group', 'l_wms', 'demo06_edit_parent', 6)
+) AS v (parent_type, parent_name, item_type, item_name, ordering)
+JOIN main.treeitem g ON g.type = v.parent_type AND g.name = v.parent_name
+JOIN main.treeitem i ON i.type = v.item_type AND i.name = v.item_name;

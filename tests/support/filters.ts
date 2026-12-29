@@ -77,8 +77,8 @@ export function squareAround(center: [number, number], halfSize: number): [numbe
   ];
 }
 
-/** Returns the 'details' of the queried features. Compared to the response: a late result isn't an empty one */
-export async function queryDetailsAt(page: Page, coordinate: [number, number]): Promise<string[]> {
+/** Returns the attribute of the queried features. Compared to the response: a late result isn't an empty one */
+export async function queryDetailsAt(page: Page, coordinate: [number, number], attribute = 'details'): Promise<string[]> {
   await page.evaluate(() => ((document as any).geogirafe.state.selection.selectedFeatures = []));
   let gml = '';
   // A click before the layer metadata is loaded is lost
@@ -87,8 +87,8 @@ export async function queryDetailsAt(page: Page, coordinate: [number, number]): 
     await clickOnMap(page, coordinate);
     gml = await (await response).text();
   }).toPass({ timeout: 30_000 });
-  const details = [...gml.matchAll(/<(?:\w+:)?details>([^<]*)/g)].map((match) => match[1]);
-  await expect.poll(async () => (await selectedFeatures(page)).map((f) => f.properties.details)).toEqual(details);
+  const details = [...gml.matchAll(new RegExp(`<(?:\\w+:)?${attribute}>([^<]*)`, 'g'))].map((match) => match[1]);
+  await expect.poll(async () => (await selectedFeatures(page)).map((f) => f.properties[attribute])).toEqual(details);
   return details;
 }
 

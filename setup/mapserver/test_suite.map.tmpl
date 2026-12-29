@@ -121,3 +121,115 @@ LAYER
         END
     END
 END
+
+# Time layers (demo.demo_time), one bar per date: the widget and the mode are in the admin (data/gmf_data.sql)
+LAYER
+    NAME "demo_time_year"
+    METADATA
+        "wms_title" "demo_time_year"
+        "wms_srs" "EPSG:${SRID}"
+        "wms_timeextent" "2015/2024/P1Y"
+        "wms_timeitem" "date"
+        "wfs_enable_request" "*"
+        "gml_include_items" "all"
+        "gml_date_type" "DateTime"
+        "gml_featureid" "id"
+        "gml_geometries" "geom"
+        "gml_geom_type" "polygon"
+    END
+    DATA "geom FROM (SELECT id, name, date, geom FROM demo.demo_time WHERE series = 'year') AS foo USING UNIQUE id USING srid=${SRID}"
+    INCLUDE "demo_time_layer.inc"
+END
+
+LAYER
+    NAME "demo_time_month"
+    METADATA
+        "wms_title" "demo_time_month"
+        "wms_srs" "EPSG:${SRID}"
+        "wms_timeextent" "2024-01/2024-12/P1M"
+        "wms_timeitem" "date"
+        "wms_timedefault" "2024-06"
+        "wfs_enable_request" "*"
+        "gml_include_items" "all"
+        "gml_date_type" "DateTime"
+        "gml_featureid" "id"
+        "gml_geometries" "geom"
+        "gml_geom_type" "polygon"
+    END
+    DATA "geom FROM (SELECT id, name, date, geom FROM demo.demo_time WHERE series = 'month') AS foo USING UNIQUE id USING srid=${SRID}"
+    INCLUDE "demo_time_layer.inc"
+END
+
+LAYER
+    NAME "demo_time_day"
+    METADATA
+        "wms_title" "demo_time_day"
+        "wms_srs" "EPSG:${SRID}"
+        "wms_timeextent" "2024-06-01/2024-06-30/P1D"
+        "wms_timeitem" "date"
+        "wfs_enable_request" "*"
+        "gml_include_items" "all"
+        "gml_date_type" "DateTime"
+        "gml_featureid" "id"
+        "gml_geometries" "geom"
+        "gml_geom_type" "polygon"
+    END
+    DATA "geom FROM (SELECT id, name, date, geom FROM demo.demo_time WHERE series = 'day') AS foo USING UNIQUE id USING srid=${SRID}"
+    INCLUDE "demo_time_layer.inc"
+END
+
+LAYER
+    NAME "demo_time_day_picker"
+    METADATA
+        "wms_title" "demo_time_day_picker"
+        "wms_srs" "EPSG:${SRID}"
+        "wms_timeextent" "2024-06-01/2024-06-30/P1D"
+        "wms_timeitem" "date"
+        "wfs_enable_request" "*"
+        "gml_include_items" "all"
+        "gml_date_type" "DateTime"
+        "gml_featureid" "id"
+        "gml_geometries" "geom"
+        "gml_geom_type" "polygon"
+    END
+    DATA "geom FROM (SELECT id, name, date, geom FROM demo.demo_time WHERE series = 'day') AS foo USING UNIQUE id USING srid=${SRID}"
+    INCLUDE "demo_time_layer.inc"
+END
+
+LAYER
+    NAME "demo_time_range_hour"
+    METADATA
+        "wms_title" "demo_time_range_hour"
+        "wms_srs" "EPSG:${SRID}"
+        "wms_timeextent" "2024-06-01T00:00:00Z/2024-06-03T00:00:00Z/PT1H"
+        "wms_timeitem" "date"
+        "wms_timedefault" "2024-06-01T06:00:00Z/2024-06-01T12:00:00Z"
+        "wfs_enable_request" "*"
+        "gml_include_items" "all"
+        "gml_date_type" "DateTime"
+        "gml_featureid" "id"
+        "gml_geometries" "geom"
+        "gml_geom_type" "polygon"
+    END
+    DATA "geom FROM (SELECT id, name, date, geom FROM demo.demo_time WHERE series = 'hour') AS foo USING UNIQUE id USING srid=${SRID}"
+    INCLUDE "demo_time_layer.inc"
+END
+
+LAYER
+    NAME "demo_time_range_minute"
+    METADATA
+        "wms_title" "demo_time_range_minute"
+        "wms_srs" "EPSG:${SRID}"
+        "wms_timeextent" "2024-06-01T00:00:00Z/2024-06-03T00:00:00Z/PT1M"
+        "wms_timeitem" "date"
+        "wms_timedefault" "2024-06-01T06:30:00Z/2024-06-01T12:30:00Z"
+        "wfs_enable_request" "*"
+        "gml_include_items" "all"
+        "gml_date_type" "DateTime"
+        "gml_featureid" "id"
+        "gml_geometries" "geom"
+        "gml_geom_type" "polygon"
+    END
+    DATA "geom FROM (SELECT id, name, date, geom FROM demo.demo_time WHERE series = 'hour') AS foo USING UNIQUE id USING srid=${SRID}"
+    INCLUDE "demo_time_layer.inc"
+END

@@ -1,0 +1,18 @@
+# Common part of the time layers of test_suite.map
+TYPE POLYGON
+STATUS ON
+PROJECTION
+    "init=epsg:${SRID}"
+END
+CONNECTIONTYPE POSTGIS
+CONNECTION "user=${PGUSER} password=${PGPASSWORD} dbname=${PGDATABASE} host=${PGHOST} port=${PGPORT} sslmode=${PGSSLMODE}"
+PROCESSING "CLOSE_CONNECTION=DEFER"
+EXTENT 2420000 1030000 2900000 1350000
+TEMPLATE "fooOnlyForWMSGetFeatureInfo"
+TOLERANCE 0
+CLASS
+    NAME "Date"
+    STYLE
+        COLOR 200 0 200
+    END
+END

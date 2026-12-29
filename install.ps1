@@ -199,7 +199,7 @@ if ($content -notmatch '\[sitn_internet_master\]')
 
 # MapServer layers of the test suite (only in EPSG:2056, like in production), in the OGC server
 # 'MapServer' of the admin
-Copy-Item (Join-Path $suiteDir 'setup\mapserver\test_suite.map.tmpl') 'mapserver\test_suite.map.tmpl'
+Copy-Item (Join-Path $suiteDir 'setup\mapserver\*.tmpl') 'mapserver'
 $mapfile = (Resolve-Path 'mapserver\mapserver.map.tmpl').Path
 $content = [IO.File]::ReadAllText($mapfile)
 if ($content -notmatch 'INCLUDE "test_suite\.map"')

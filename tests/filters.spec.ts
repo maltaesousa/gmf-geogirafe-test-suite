@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { test, expect } from './support/fixtures';
 import { DEMO, openPanel, patchThemes, treeItem } from './support/helpers';
-import { activateDemoLayers } from './support/layertree';
+import { activateDemoLayers, activateLayer, deactivateLayer } from './support/layertree';
 import {
   addCondition,
   advancedFilterTreeButton,
@@ -18,6 +18,7 @@ import {
   squareAround,
   STATE_VALUES
 } from './support/filters';
+import { bar, openTimeWidget, range, showTimeLayer, visibleBars } from './support/time';
 
 const SEED = DEMO.seedPoint;
 /** No demo point there */
@@ -199,6 +200,163 @@ test.describe('Filters (attribute aliases)', () => {
       const options = lastCondition(page).locator('select[id^="attribute-select-"] option');
       await expect(options.filter({ hasText: /^\s*Description \[String\]\s*$/ })).toHaveCount(1);
       await expect(options.filter({ hasText: /^\s*details \[/ })).toHaveCount(0);
+    });
+  });
+});
+
+test.describe('Time filters', () => {
+  for (const { layer, last, label, nextLabel } of [
+    { layer: 'demo_time_year', last: 9, label: '2018', nextLabel: '2019' },
+    { layer: 'demo_time_month', last: 11, label: '2024-04', nextLabel: '2024-05' },
+    { layer: 'demo_time_day', last: 29, label: '2024-06-04', nextLabel: '2024-06-05' }
+  ]) {
+    test(`#81 Time slider: ${layer}`, async ({ page }) => {
+      await showTimeLayer(page, layer);
+      const { lower, upper, lowerLabel } = await openTimeWidget(page, layer);
+      await expect(lower).toHaveAttribute('type', 'range');
+      await expect(lower).toHaveAttribute('max', `${last}`);
+      await expect(upper).toBeHidden();
+
+      await test.step('Move the cursor: only the selected date is displayed', async () => {
+        await lower.fill('3');
+        await expect(lowerLabel).toHaveValue(label);
+        await expect.poll(() => visibleBars(page)).toEqual([3]);
+      });
+
+      await test.step('Move it by one step: the next date is displayed', async () => {
+        await lower.press('ArrowRight');
+        await expect(lowerLabel).toHaveValue(nextLabel);
+        await expect.poll(() => visibleBars(page)).toEqual([4]);
+      });
+
+      await test.step('The first and the last dates can be selected', async () => {
+        for (const [key, date] of [['Home', 0], ['End', last]] as const) {
+          await lower.press(key);
+          await expect.poll(() => visibleBars(page)).toEqual([date]);
+        }
+      });
+    });
+  }
+
+  test('#81 Date picker: demo_time_day_picker', async ({ page }) => {
+    const layer = 'demo_time_day_picker';
+    await showTimeLayer(page, layer);
+    const { lower, upper, remove } = await openTimeWidget(page, layer);
+    await expect(lower).toHaveAttribute('type', 'date');
+    await expect(upper).toBeHidden();
+
+    await test.step('Pick a date: only this date is displayed', async () => {
+      await lower.fill('2024-06-10');
+      await expect.poll(() => visibleBars(page)).toEqual([9]);
+      await lower.fill('2024-06-20');
+      await expect.poll(() => visibleBars(page)).toEqual([19]);
+    });
+
+    await test.step('Remove the filter: all the dates are displayed', async () => {
+      await remove.click();
+      await expect.poll(() => visibleBars(page)).toEqual(range(0, 29));
+    });
+  });
+
+  test('#81 Time slider with a range, by hour: demo_time_range_hour', async ({ page }) => {
+    const layer = 'demo_time_range_hour';
+    await showTimeLayer(page, layer);
+    const { lower, upper } = await openTimeWidget(page, layer);
+
+    await test.step('Each cursor has one step per hour, between two days', async () => {
+      await expect(lower).toHaveAttribute('max', '48');
+      await expect(upper).toHaveAttribute('max', '48');
+    });
+
+    await test.step('Move both cursors: the dates between them are displayed', async () => {
+      await upper.fill('30');
+      await lower.fill('20');
+      await expect.poll(() => visibleBars(page)).toEqual(range(20, 30));
+    });
+
+    await test.step('Move each cursor by one step: one hour less is displayed', async () => {
+      await lower.press('ArrowRight');
+      await expect.poll(() => visibleBars(page)).toEqual(range(21, 30));
+      await upper.press('ArrowLeft');
+      await expect.poll(() => visibleBars(page)).toEqual(range(21, 29));
+    });
+  });
+
+  test('#81 Date picker with a range, by minute: demo_time_range_minute', async ({ page }) => {
+    const layer = 'demo_time_range_minute';
+    await showTimeLayer(page, layer);
+    const { lower, upper } = await openTimeWidget(page, layer);
+
+    await test.step('The hours and the minutes can be picked', async () => {
+      await expect(lower).toHaveAttribute('type', 'datetime-local');
+      await expect(upper).toHaveAttribute('type', 'datetime-local');
+    });
+
+    // Only the number of dates: the time zone of the picker is not specified
+    await test.step('Pick a start and an end: the dates between them are displayed, to the minute', async () => {
+      await upper.fill('2024-06-02T15:01');
+      await lower.fill('2024-06-02T12:00');
+      await expect.poll(async () => (await visibleBars(page)).length).toBe(4);
+      await lower.fill('2024-06-02T12:01');
+      await expect.poll(async () => (await visibleBars(page)).length).toBe(3);
+    });
+  });
+
+  // The default of the layer, or the date selected in its slider
+  for (const { layer, position, displayed, index, name } of [
+    { layer: 'demo_time_year', position: '3', displayed: [3], index: 3, name: '2018' },
+    { layer: 'demo_time_month', displayed: [5], index: 5, name: '2024-06' },
+    { layer: 'demo_time_day', position: '9', displayed: [9], index: 9, name: '2024-06-10' },
+    { layer: 'demo_time_range_hour', displayed: range(6, 12), index: 9, name: '2024-06-01 09:00' }
+  ]) {
+    test(`#80 Time filter on layers and feature query: ${layer}`, async ({ page }) => {
+      await showTimeLayer(page, layer);
+      if (position) {
+        await (await openTimeWidget(page, layer)).lower.fill(position);
+      }
+      await expect.poll(() => visibleBars(page)).toEqual(displayed);
+
+      await test.step('Query a feature hidden by the time filter: no result', async () => {
+        // Not the next one, in the tolerance of the click
+        expect(await queryDetailsAt(page, bar(displayed.at(-1)! + 3), 'name')).toEqual([]);
+      });
+
+      await test.step('Query a displayed feature: it is found', async () => {
+        expect(await queryDetailsAt(page, bar(index), 'name')).toContain(name);
+      });
+    });
+  }
+
+  test('#82 Time layers with a default value', async ({ page }) => {
+    await test.step('Value: the default date is displayed and selected in the slider', async () => {
+      await showTimeLayer(page, 'demo_time_month');
+      await expect.poll(() => visibleBars(page)).toEqual([5]);
+      const { lower, lowerLabel, remove } = await openTimeWidget(page, 'demo_time_month');
+      await expect(lowerLabel).toHaveValue('2024-06');
+
+      await lower.fill('0');
+      await expect.poll(() => visibleBars(page)).toEqual([0]);
+      await remove.click();
+      await expect(lowerLabel).toHaveValue('2024-06');
+      await expect.poll(() => visibleBars(page)).toEqual([5]);
+      await deactivateLayer(page, 'demo_time_month');
+    });
+
+    for (const [layer, dates] of [
+      ['demo_time_range_hour', range(6, 12)],
+      // From 6:30 to 12:30
+      ['demo_time_range_minute', range(7, 12)]
+    ] as const) {
+      await test.step(`Range: the dates of the default range are displayed (${layer})`, async () => {
+        await activateLayer(page, layer);
+        await expect.poll(() => visibleBars(page)).toEqual(dates);
+        await deactivateLayer(page, layer);
+      });
+    }
+
+    await test.step('Without default: all the dates are displayed', async () => {
+      await activateLayer(page, 'demo_time_day');
+      await expect.poll(() => visibleBars(page)).toEqual(range(0, 29));
     });
   });
 });

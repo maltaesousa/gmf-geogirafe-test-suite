@@ -189,7 +189,7 @@ fi
 
 # MapServer layers of the test suite (only in EPSG:2056, like in production), in the OGC server
 # 'MapServer' of the admin
-cp "$suite_dir/setup/mapserver/test_suite.map.tmpl" mapserver/test_suite.map.tmpl
+cp "$suite_dir"/setup/mapserver/*.tmpl mapserver/
 if ! grep -q 'INCLUDE "test_suite\.map"' mapserver/mapserver.map.tmpl; then
   sed -i 's/^\([ \t]*\)INCLUDE "demo\.map"[ \t]*\r\{0,1\}$/&\n\1INCLUDE "test_suite.map"/' mapserver/mapserver.map.tmpl
   grep -q 'INCLUDE "test_suite\.map"' mapserver/mapserver.map.tmpl ||

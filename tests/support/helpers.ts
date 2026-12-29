@@ -54,6 +54,16 @@ export const DEMO = {
     link: 'https://geomapfish.org/',
     groupText: 'Demo group disclaimer'
   },
+  /** Bars of 20 m side by side, one per date (table demo.demo_time) */
+  time: {
+    theme: 'demo_time',
+    group: 'demo_time_group',
+    /** 50 bars, in the middle of their common part */
+    line: [
+      [2550000, 1205050],
+      [2551000, 1205050]
+    ] as [number, number][]
+  },
   /** Swisstopo WMTS of the admin group background */
   opacityBasemap: 'demo_swissimage',
   seedPoint: [2558089.71, 1210934.77] as [number, number],
