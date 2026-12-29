@@ -1,11 +1,5 @@
 # Tests non réalisables ou non compréhensibles
 
-
-## Disclaimer
-
-- **#36** Theme disclaimer — Nécessite un thème avec un disclaimer contenant un lien (thème « sante » de l'instance sitn), absent des données de démo.
-- **#191** Disclaimer of a partially activated group — Nécessite un groupe avec disclaimer, absent des données de démo.
-
 ## Editing
 
 - **#56** editingAttributesOrder metadata controls the order of the columns while editing — Métadonnée editingAttributesOrder de l'édition WFS ngeo sur la couche « polygon » de la démo ; l'édition OAPIF de GeoGirafe est pilotée par le schéma de la collection.

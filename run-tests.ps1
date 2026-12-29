@@ -1,7 +1,6 @@
 #Requires -Version 5.1
-# Runs the Playwright tests one spec file (= one epic) after the other, and merges the reports.
-#
-# - A file whose run is interrupted without report (e.g. node.exe stopped by the antivirus) is run again.
+# Runs the Playwright tests in a few parts, and merges the reports.
+# A part interrupted without report (e.g. node.exe stopped by the antivirus) is run again.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File .\run-tests.ps1 [spec file names, e.g. editing filters]
 # Reports: playwright-report\index.html and test-results.json
@@ -16,30 +15,27 @@ $blobDir = Join-Path $suiteDir 'blob-report'
 $maxAttempts = 3
 Set-Location $suiteDir
 
-if ($Specs)
+$files = @($Specs | Where-Object { $_ } | ForEach-Object { "tests/$($_ -replace '(\.spec\.ts)?$', '').spec.ts" })
+foreach ($file in $files)
 {
-  $files = $Specs | ForEach-Object { Get-Item (Join-Path 'tests' ($_ -replace '(\.spec\.ts)?$', '.spec.ts')) }
+  if (-not (Test-Path $file)) { Write-Host "$file not found" -ForegroundColor Red; exit 1 }
 }
-else
-{
-  $files = Get-ChildItem 'tests\*.spec.ts' | Sort-Object Name
-}
+$parts = if ($files) { 1 } else { 4 }
 
 if (Test-Path $blobDir) { Remove-Item -Recurse -Force $blobDir }
 New-Item -ItemType Directory $blobDir | Out-Null
 
 $interrupted = @()
-foreach ($file in $files)
+foreach ($part in 1..$parts)
 {
-  $name = $file.Name -replace '\.spec\.ts$', ''
-  $blob = Join-Path $blobDir "$name.zip"
+  $blob = Join-Path $blobDir "$part.zip"
   for ($attempt = 1; $attempt -le $maxAttempts -and -not (Test-Path $blob); $attempt++)
   {
-    Write-Host "=== $name (attempt $attempt)" -ForegroundColor Cyan
+    Write-Host "=== Part $part/$parts (attempt $attempt)" -ForegroundColor Cyan
     $env:PLAYWRIGHT_BLOB_OUTPUT_FILE = $blob
-    npx playwright test "tests/$($file.Name)" --reporter=line,blob --output="test-results/$name"
+    npx playwright test @files "--shard=$part/$parts" --reporter=line,blob "--output=test-results/$part"
   }
-  if (-not (Test-Path $blob)) { $interrupted += $name }
+  if (-not (Test-Path $blob)) { $interrupted += $part }
 }
 Remove-Item Env:\PLAYWRIGHT_BLOB_OUTPUT_FILE
 
@@ -51,5 +47,5 @@ Remove-Item Env:\PLAYWRIGHT_JSON_OUTPUT_NAME
 $stats = (Get-Content -Raw -Encoding UTF8 'test-results.json' | ConvertFrom-Json).stats
 Write-Host ""
 Write-Host "Passed: $($stats.expected)  Failed: $($stats.unexpected)  Flaky: $($stats.flaky)  Skipped: $($stats.skipped)"
-if ($interrupted) { Write-Host "Interrupted without report: $($interrupted -join ', ')" -ForegroundColor Red }
+if ($interrupted) { Write-Host "Parts interrupted without report: $($interrupted -join ', ')" -ForegroundColor Red }
 Write-Host "Report: npx playwright show-report"

@@ -1,31 +1,39 @@
-import { APIRequestContext } from '@playwright/test';
+import { BrowserContext, Locator, Page } from '@playwright/test';
 import { test, expect } from './support/fixtures';
-import { DEMO, geojsonPayload, getView } from './support/helpers';
-import { createFeature, deleteTestFeatures, lv95ToWgs84, point } from './support/editing';
+import { boundingBox, centerMap, DEMO, dropFileOnMap, geojsonPayload, getView, setLanguage } from './support/helpers';
+import { point, polygon } from './support/editing';
 import { filterFromTree } from './support/filters';
+import { activateDemoLayers } from './support/layertree';
 import {
-  activateDemoLayer,
-  adminRequest,
-  dropFileOnMapViewport,
   queryAt,
   querySeedPoint,
+  SEED_LAYERS,
   selectedFeatures,
+  selectionGrid,
   selectionWindow,
-  setLanguage,
   useSelectionGrid
 } from './support/query';
 
-const [SX, SY] = DEMO.seedPoint;
-
-async function focusedFeatureIds(page: any): Promise<string[]> {
+async function focusedFeatureIds(page: Page): Promise<string[]> {
   return page.evaluate(() => (document as any).geogirafe.state.selection.focusedFeatures?.map((f: any) => `${f.getId()}`) ?? []);
 }
 
+/** Opens the last provider, OpenStreetMap */
+async function openDirections(context: BrowserContext, results: Locator) {
+  await context.route(/openstreetmap\.org\/directions/, (route) => route.fulfill({ body: '<html>directions</html>', contentType: 'text/html' }));
+  const button = results.locator('button[tip="Navigate to Selection"]');
+  await expect(button).toBeEnabled();
+  await button.click();
+  const providers = results.locator('.directions-provider-dropdown-item');
+  await expect(providers).toHaveText([/Apple Maps/i, /Google Maps/i, /OpenStreetMap/i]);
+  const [popup] = await Promise.all([context.waitForEvent('page'), providers.last().click()]);
+  expect(popup.url()).toMatch(/openstreetmap\.org\/directions.*47\.0/);
+}
+
 test.describe('Query window', () => {
-  test.describe.configure({ timeout: 180_000 });
 
   test('#162 Query any layer', async ({ page }) => {
-    await activateDemoLayer(page);
+    await activateDemoLayers(page, SEED_LAYERS);
 
     const details = async () => (await selectedFeatures(page)).map((f) => f.properties.details);
     const queryWithFilter = async (value: string, expectedCount: number) => {
@@ -33,7 +41,7 @@ test.describe('Query window', () => {
         const body = r.postData() ?? '';
         return body.includes('GetFeature') && body.includes('PropertyIsEqualTo') && body.includes(value);
       });
-      await queryAt(page, DEMO.seedPoint, 2, expectedCount);
+      await queryAt(page, DEMO.seedPoint, expectedCount);
       await request;
     };
 
@@ -53,16 +61,19 @@ test.describe('Query window', () => {
     await test.step('1. A popup appears at the bottom of the map with the query results', async () => {
       const window = selectionWindow(page);
       await expect(window).toBeVisible();
-      const box = (await window.boundingBox())!;
-      const map = (await page.locator('girafe-map-2d').first().boundingBox())!;
+      const box = await boundingBox(window);
+      const map = await boundingBox(page.locator('girafe-map-2d').first());
       expect(Math.abs(map.y + map.height - (box.y + box.height)), 'at the bottom of the map').toBeLessThan(50);
     });
 
     await test.step('2. Switch between the results, the feature is highlighted without recentering', async () => {
       const centerBefore = (await getView(page)).center;
       const firstFocused = await focusedFeatureIds(page);
-      await selectionWindow(page).locator('#next').click();
-      await expect.poll(() => focusedFeatureIds(page)).not.toEqual(firstFocused);
+      // The click is lost if a late result resets the window
+      await expect(async () => {
+        await selectionWindow(page).locator('#next').click();
+        await expect.poll(() => focusedFeatureIds(page), { timeout: 3_000 }).not.toEqual(firstFocused);
+      }).toPass({ timeout: 15_000 });
       expect((await getView(page)).center, 'No recenter').toEqual(centerBefore);
     });
 
@@ -76,7 +87,7 @@ test.describe('Query window', () => {
   });
 
   test('#163 WFS result in popup window', async ({ page }) => {
-    await activateDemoLayer(page);
+    await activateDemoLayers(page, SEED_LAYERS);
 
     await test.step('1-2. Do a query: a window is open with the result', async () => {
       await querySeedPoint(page);
@@ -104,38 +115,32 @@ test.describe('Query window', () => {
   });
 
   test('#182 Recenter map from query window', async ({ page }) => {
-    await activateDemoLayer(page);
+    await activateDemoLayers(page, SEED_LAYERS);
 
     await test.step('1. Do a query', async () => {
       await querySeedPoint(page);
     });
 
     await test.step('2. A magnifier icon allows to recenter the map on the current object', async () => {
-      await page.evaluate(() => (document as any).geogirafe.context.mapManager.getMap().getView().setCenter([2600000, 1200000]));
+      await centerMap(page, [2600000, 1200000]);
       await selectionWindow(page).locator('button[tip="Zoom to"]').click();
       await expect
         .poll(async () => {
           const { center } = await getView(page);
-          return Math.hypot(center[0] - SX, center[1] - SY);
-        }, { timeout: 10_000 })
+          return Math.hypot(center[0] - DEMO.seedPoint[0], center[1] - DEMO.seedPoint[1]);
+        })
         .toBeLessThan(2000);
     });
   });
 
   test('#192 Query a feature with numeric attributes', async ({ page }) => {
-    const X = 2568000;
-    const Y = 1213000;
-    // GeoJSON coordinates are in WGS84
-    const square = [
-      ([[X - 100, Y - 100], [X + 100, Y - 100], [X + 100, Y + 100], [X - 100, Y + 100], [X - 100, Y - 100]] as [number, number][]).map(
-        lv95ToWgs84
-      )
-    ];
+    const [x, y] = [2568000, 1213000];
+    const square = polygon([[x - 100, y - 100], [x + 100, y - 100], [x + 100, y + 100], [x - 100, y + 100]]);
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
 
     await test.step('1. Drag and drop a GeoJSON file with numeric attributes', async () => {
-      await dropFileOnMapViewport(
+      await dropFileOnMap(
         page,
         'numeric.geojson',
         'application/geo+json',
@@ -143,14 +148,14 @@ test.describe('Query window', () => {
           {
             type: 'Feature',
             properties: { name: 'pw-192', count: 42, ratio: 3.25 },
-            geometry: { type: 'Polygon', coordinates: square }
+            geometry: square
           }
         ])
       );
     });
 
     await test.step('2. Query a polygon -> the window opens and the numeric values are displayed, no error', async () => {
-      await queryAt(page, [X, Y], 2);
+      await queryAt(page, [x, y], 1);
       await expect(selectionWindow(page)).toBeVisible();
       await expect(selectionWindow(page).locator('td.value', { hasText: '42' })).toBeVisible();
       await expect(selectionWindow(page).locator('td.value', { hasText: '3.25' })).toBeVisible();
@@ -158,42 +163,23 @@ test.describe('Query window', () => {
     });
   });
 
-  test.describe('with test features', () => {
-    let api: APIRequestContext;
-    const X = 2569000;
-    const Y = 1211000;
-
-    test.beforeAll(async ({ playwright }) => {
-      api = await adminRequest(playwright);
-      await createFeature(api, 'demo01_edit_point', point([X, Y]), {
-        // Same origin: the geoportal CSP blocks the others
-        details: 'pw-221 <iframe src="/static-frontend/about.json"></iframe>'
-      });
+  test('#221 Iframe in query results', async ({ page, testFeatures }) => {
+    await testFeatures.create(DEMO.layer, point(testFeatures.center), {
+      // Same origin: the geoportal CSP blocks the others
+      details: `${testFeatures.details} <iframe src="/static-frontend/about.json"></iframe>`
     });
+    await activateDemoLayers(page);
 
-    test.afterAll(async () => {
-      await deleteTestFeatures(api, ['demo01_edit_point'], 'pw-221');
-      await api.dispose();
-    });
-
-    test('#221 Iframe in query results', async ({ page }) => {
-      // The parent polygon covers the test feature
-      await activateDemoLayer(page, [...DEMO.overlappingLayers, DEMO.parentLayer]);
-
-      await test.step('1. Query a feature whose attribute contains an iframe -> the iframe is displayed', async () => {
-        await queryAt(page, [X, Y], 1);
-        const iframe = selectionWindow(page).locator('td.value iframe');
-        await expect(iframe).toBeAttached();
-        await expect(iframe.contentFrame().locator('body')).not.toBeEmpty();
-      });
+    await test.step('1. Query a feature whose attribute contains an iframe -> the iframe is displayed', async () => {
+      await queryAt(page, testFeatures.center, 1, 1);
+      const iframe = selectionWindow(page).locator('td.value iframe');
+      await expect(iframe).toBeAttached();
+      await expect(iframe.contentFrame().locator('body')).not.toBeEmpty();
     });
   });
 
   test('#231 Get directions to a feature', async ({ page, context }) => {
-    await context.route(/(maps\.apple\.com|google\.com|openstreetmap\.org)/, (route) =>
-      route.fulfill({ body: '<html>directions</html>', contentType: 'text/html' })
-    );
-    await activateDemoLayer(page);
+    await activateDemoLayers(page, SEED_LAYERS);
 
     await test.step('1. Query a point feature', async () => {
       await querySeedPoint(page);
@@ -204,18 +190,8 @@ test.describe('Query window', () => {
       expect(await focusedFeatureIds(page)).toEqual(['demo01_edit_point.1']);
     });
 
-    await test.step('2. Get directions in the window: Apple Maps, Google Maps or OSM open the itinerary', async () => {
-      const button = selectionWindow(page).locator('button[tip="Navigate to Selection"]');
-      await expect(button).toBeEnabled();
-      await button.click();
-      const providers = selectionWindow(page).locator('.directions-provider-dropdown-item');
-      await expect(providers).toHaveText(['Apple Maps', 'Google Maps', 'OpenStreetMap'].map((t) => new RegExp(t, 'i')));
-      const [popup] = await Promise.all([context.waitForEvent('page'), providers.last().click()]);
-      expect(popup.url()).toContain('openstreetmap.org/directions');
-      expect(popup.url()).toContain('47.0');
-      // The map doesn't render in a background tab
-        await page.bringToFront();
-    });
+    await test.step('2. Get directions in the window: Apple Maps, Google Maps or OSM open the itinerary', () =>
+      openDirections(context, selectionWindow(page)));
   });
 
   test.describe('with the results in the grid', () => {
@@ -224,28 +200,15 @@ test.describe('Query window', () => {
     });
 
     test('#231 Get directions to a feature (grid)', async ({ page, context }) => {
-      await context.route(/(maps\.apple\.com|google\.com|openstreetmap\.org)/, (route) =>
-        route.fulfill({ body: '<html>directions</html>', contentType: 'text/html' })
-      );
-      await activateDemoLayer(page);
+      await activateDemoLayers(page, SEED_LAYERS);
 
       await test.step('1. Query a point feature', async () => {
         await querySeedPoint(page);
+        await selectionGrid(page).locator('#header button.gg-tab', { hasText: DEMO.layer }).click();
+        await selectionGrid(page).locator('.tabulator-row').first().click();
       });
 
-      await test.step('2. Get directions in the grid', async () => {
-        const grid = page.locator('girafe-selection-grid');
-        await grid.locator('#header button.gg-tab', { hasText: 'demo01_edit_point' }).click();
-        await grid.locator('.tabulator-row').first().click();
-        const button = grid.locator('button[tip="Navigate to Selection"]');
-        await expect(button).toBeEnabled();
-        await button.click();
-        const [popup] = await Promise.all([
-          context.waitForEvent('page'),
-          grid.locator('.directions-provider-dropdown-item').last().click()
-        ]);
-        expect(popup.url()).toContain('openstreetmap.org/directions');
-      });
+      await test.step('2. Get directions in the grid', () => openDirections(context, selectionGrid(page)));
     });
   });
 });

@@ -1,8 +1,8 @@
 import { Page } from '@playwright/test';
 import { test, expect } from './support/fixtures';
-import { DEMO, centerMap, mapCoordinateToPagePixel, treeItem } from './support/helpers';
+import { DEMO, centerMap, mapCoordinateToPagePixel } from './support/helpers';
 import { drawnFeatures, openDrawingPanel, selectDrawingTool } from './support/drawing';
-import { dropFileOnViewport, kmlFile, NEUCHATEL } from './support/external-data';
+import { dropKml, NEUCHATEL } from './support/external-data';
 
 const CENTER = DEMO.seedPoint;
 const at = (dx: number, dy: number): [number, number] => [CENTER[0] + dx, CENTER[1] + dy];
@@ -54,8 +54,7 @@ test.describe('Snapping', () => {
     });
 
     await test.step('5-6. Import a KML and repeat on a line of the KML file', async () => {
-      await dropFileOnViewport(page, 'pw.kml', 'application/vnd.google-earth.kml+xml', kmlFile());
-      await expect(treeItem(page, 'pw.kml')).toBeVisible();
+      await dropKml(page);
       // In the map projection
       const kmlVertices: number[][] = await page.evaluate((lonLats) => {
         const map = (document as any).geogirafe.context.mapManager.getMap();

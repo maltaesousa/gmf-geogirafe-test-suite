@@ -1,4 +1,8 @@
-import { BrowserContext, expect, Locator, Page } from '@playwright/test';
+import { BrowserContext, expect, Locator, Page, test } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+
+export const ADMIN = { username: 'admin', password: 'admin' };
+export const ADMIN_AUTHORIZATION = `Basic ${Buffer.from(`${ADMIN.username}:${ADMIN.password}`).toString('base64')}`;
 
 /** See data/gmf_data.sql */
 export const DEMO = {
@@ -16,8 +20,6 @@ export const DEMO = {
     'demo05_edit_multipolygon',
     'demo06_edit_parent'
   ],
-  /** Demo features overlapping the test fixtures */
-  overlappingLayers: ['demo03_edit_polygon'],
   /** Mixed group */
   mixedGroup: 'demo_group',
   privateLayer: 'demo_private',
@@ -43,6 +45,14 @@ export const DEMO = {
     centerWgs84: [6.9285, 47.0646] as [number, number],
     /** See setup/pytree/pytree.yml */
     groundColor: [160, 82, 40]
+  },
+  disclaimer: {
+    theme: 'demo_disclaimer',
+    group: 'demo_disclaimer_group',
+    layers: ['demo_mapserver', 'pytree testing area'],
+    themeText: 'Demo theme disclaimer',
+    link: 'https://geomapfish.org/',
+    groupText: 'Demo group disclaimer'
   },
   /** Swisstopo WMTS of the admin group background */
   opacityBasemap: 'demo_swissimage',
@@ -85,7 +95,7 @@ export async function waitForApp(page: Page, timeout = 30_000) {
   });
 }
 
-export async function waitForMap(page: Page, timeout = 30_000) {
+async function waitForMap(page: Page, timeout = 30_000) {
   await page.waitForFunction(() => !!(document as any).geogirafe?.context?.mapManager?.getMap(), undefined, {
     timeout
   });
@@ -183,11 +193,6 @@ export function treeItem(page: Page, name: string): Locator {
   return page.locator(`girafe-tree-view span[i18n="${name}"]`).first();
 }
 
-export async function selectTheme(page: Page, themeName: string) {
-  await page.locator('girafe-theme-select > button[tip="Theme selection"]').click();
-  await page.locator(`girafe-theme-select div[role="button"] span[i18n="${themeName}"]`).first().click();
-}
-
 export function geojsonPayload(features: object[]) {
   return JSON.stringify({ type: 'FeatureCollection', features });
 }
@@ -208,6 +213,12 @@ export async function dropFileOnMap(page: Page, fileName: string, mimeType: stri
   }
 }
 
+/** Clicks and reads the downloaded file, without its BOM */
+export async function readDownload(page: Page, button: Locator) {
+  const [file] = await Promise.all([page.waitForEvent('download'), button.click()]);
+  return { name: file.suggestedFilename(), text: (await readFile(await file.path(), 'utf-8')).replace(/^\ufeff/, '') };
+}
+
 /** GeoGirafe switches hide their checkbox (display: none): click its label */
 export async function setSwitch(input: Locator, checked = true) {
   if ((await input.isChecked()) !== checked) {
@@ -216,38 +227,75 @@ export async function setSwitch(input: Locator, checked = true) {
   await expect(input).toBeChecked({ checked });
 }
 
-/** Call before the page fixture loads the app (e.g. in beforeEach), or use reloadApp */
-export async function patchJsonResponse(context: BrowserContext, urlGlob: string, mutate: (json: any) => void) {
+/** Value of geogirafe.state at this path, e.g. "print.scale" */
+export async function getState<T = any>(page: Page, path: string): Promise<T> {
+  return page.evaluate((p) => {
+    const value = p.split('.').reduce((object, key) => object?.[key], (document as any).geogirafe.state);
+    return value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+  }, path);
+}
+
+export async function setLanguage(page: Page, language: string) {
+  await page.evaluate((l) => ((document as any).geogirafe.state.language = l), language);
+}
+
+export async function boundingBox(locator: Locator) {
+  const box = await locator.boundingBox();
+  expect(box, 'The element has a bounding box').not.toBeNull();
+  return box!;
+}
+
+function annotate(description: string) {
+  test.info().annotations.push({ type: 'simulated', description });
+}
+
+/** Like the other patch functions, call it before the page is loaded: in beforeEach, or before openApp */
+export async function patchJsonResponse(context: BrowserContext, urlGlob: string, mutate: (json: any, url: URL) => void) {
   await context.route(urlGlob, async (route) => {
     // route.fetch sometimes fails to decompress the gzipped response of gunicorn
     const response = await route.fetch({ maxRetries: 2, headers: { ...route.request().headers(), 'accept-encoding': 'identity' } });
     const json = await response.json();
-    mutate(json);
+    mutate(json, new URL(route.request().url()));
     await route.fulfill({ response, json });
   });
 }
 
-export async function patchConfig(context: BrowserContext, mutate: (config: any) => void) {
-  await patchJsonResponse(context, '**/static-frontend/config.json*', mutate);
+function merge(target: any, patch: any) {
+  for (const [key, value] of Object.entries<any>(patch)) {
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      merge((target[key] ??= {}), value);
+    } else {
+      target[key] = value;
+    }
+  }
+}
+
+/** @param patch values merged into config.json, or a function modifying it */
+export async function patchConfig(context: BrowserContext, patch: object | ((config: any) => void)) {
+  annotate(`config.json: ${typeof patch === 'function' ? patch : JSON.stringify(patch)}`);
+  await patchJsonResponse(context, '**/static-frontend/config.json*', (config) =>
+    typeof patch === 'function' ? patch(config) : merge(config, patch)
+  );
 }
 
 export async function patchThemes(context: BrowserContext, mutate: (themes: any) => void) {
   await patchJsonResponse(context, '**/themes?*', mutate);
 }
 
-export function findTreeItems(themes: any, name: string): any[] {
-  const found: any[] = [];
-  const walk = (items: any[]) => {
-    for (const item of items ?? []) {
-      if (item.name === name) {
-        found.push(item);
+/** Simulates another configuration of the theme, group or layer in the admin */
+export async function patchTreeItem(context: BrowserContext, name: string, patch: { metadata?: object; [property: string]: unknown }) {
+  annotate(`${name}: ${JSON.stringify(patch)}`);
+  await patchThemes(context, (themes) => {
+    const walk = (items: any[] = []) => {
+      for (const item of items) {
+        if (item.name === name) {
+          merge(item, patch);
+        }
+        walk(item.children);
       }
-      walk(item.children);
-    }
-  };
-  walk(themes.themes);
-  walk(themes.background_layers);
-  return found;
+    };
+    walk(themes.themes);
+  });
 }
 
 /** QGIS Server OAPIF, needs basic auth */

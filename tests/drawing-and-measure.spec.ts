@@ -1,16 +1,17 @@
 import { Page } from '@playwright/test';
-import { test, expect } from './support/fixtures';
+import { test, expect, openApp } from './support/fixtures';
 import {
   DEMO,
   centerMap,
   clickOnMap,
+  getState,
   getView,
   mapCoordinateToPagePixel,
   openPanel,
-  patchThemes,
-  findTreeItems,
-  treeItem,
-  waitForApp
+  patchTreeItem,
+  readDownload,
+  setLanguage,
+  treeItem
 } from './support/helpers';
 import {
   DrawingTool,
@@ -30,8 +31,9 @@ import {
   setFixedDimension,
   toggleFeatureInList
 } from './support/drawing';
-import { dropFileOnViewport, geojsonFile } from './support/external-data';
-import { expandGroup } from './support/layertree';
+import { dropGeojson } from './support/external-data';
+import { activateDemoLayers } from './support/layertree';
+import { generateShortLink } from './support/permalink';
 
 const CENTER = DEMO.seedPoint;
 /** m/px: the map shows about 1.8 x 1.6 km */
@@ -59,16 +61,9 @@ async function olFeature(page: Page, id: string) {
   return feature!;
 }
 
-async function download(page: Page, action: () => Promise<void>) {
-  const [file] = await Promise.all([page.waitForEvent('download'), action()]);
-  const stream = await file.createReadStream();
-  const chunks: Buffer[] = [];
-  for await (const chunk of stream) {
-    chunks.push(chunk as Buffer);
-  }
-  const content = Buffer.concat(chunks).toString('utf-8');
-  return { name: file.suggestedFilename(), content, bom: content.startsWith('\ufeff'), text: content.replace(/^\ufeff/, '') };
-}
+/** Exports the selected features */
+const exportAs = (page: Page, format: 'KML' | 'GeoJson') =>
+  readDownload(page, page.locator('girafe-drawing #optionsExportLine button', { hasText: format }));
 
 test.describe('Drawing and measure', () => {
   test.beforeEach(async ({ page }) => {
@@ -79,8 +74,7 @@ test.describe('Drawing and measure', () => {
     test(`#37 Draw a feature (${shapeName})`, async ({ page }) => {
       const queries: string[] = [];
       await test.step('Activate the demo layer, to be able to detect a query', async () => {
-        await expandGroup(page, DEMO.group);
-        await treeItem(page, DEMO.layer).click();
+        await activateDemoLayers(page);
         page.on('request', (request) => {
           if (request.method() === 'POST' && request.url().includes('mapserv_proxy')) {
             queries.push(request.url());
@@ -104,7 +98,7 @@ test.describe('Drawing and measure', () => {
 
       await test.step('1b. No query is done while drawing', async () => {
         expect(queries, 'WFS GetFeature requests while drawing').toHaveLength(0);
-        expect(await page.evaluate(() => (document as any).geogirafe.state.selection.selectedFeatures.length)).toBe(0);
+        expect(await getState(page, 'selection.selectedFeatures.length')).toBe(0);
       });
 
       const feature = await lastFeature(page);
@@ -280,8 +274,7 @@ test.describe('Drawing and measure', () => {
     });
 
     await test.step('The drawing layer is pinned to the top of the layertree', async () => {
-      await dropFileOnViewport(page, 'pw.geojson', 'application/geo+json', geojsonFile());
-      await expect(treeItem(page, 'pw.geojson')).toBeVisible();
+      await dropGeojson(page);
       const firstTheme = await page.locator('girafe-tree-view girafe-tree-view-theme span[i18n]').first().getAttribute('i18n');
       expect(firstTheme).toBe('Drawings');
     });
@@ -337,7 +330,6 @@ test.describe('Drawing and measure', () => {
         CENTER[0] + 200,
         -1
       );
-
     });
 
     await test.step('9-10. Edit a rectangle: resize it by a corner and move it (right click > Move Shape)', async () => {
@@ -399,12 +391,10 @@ test.describe('Drawing and measure', () => {
     await test.step('2. Export a circle as KML and GeoJSON', async () => {
       await drawShape(page, 'polygon', SHAPES.polygon.coordinates);
       await drawShape(page, 'circle', SHAPES.circle.coordinates);
-      const kml = await download(page, () => page.locator('girafe-drawing #optionsExportLine button', { hasText: 'KML' }).click());
+      const kml = await exportAs(page, 'KML');
       expect(kml.name).toMatch(/\.kml$/);
-      expect(kml.content).toContain('<Polygon>');
-      const geojson = await download(page, () =>
-        page.locator('girafe-drawing #optionsExportLine button', { hasText: 'GeoJson' }).click()
-      );
+      expect(kml.text).toContain('<Polygon>');
+      const geojson = await exportAs(page, 'GeoJson');
       expect(geojson.name).toMatch(/\.geojson$/);
       expect(JSON.parse(geojson.text).features[0].geometry.type).toBe('Polygon');
     });
@@ -425,7 +415,7 @@ test.describe('Drawing and measure', () => {
       const english = (await title.textContent()) ?? '';
       expect(english).not.toBe('');
       expect(english, 'technical key not displayed').not.toBe('Drawing List');
-      await page.evaluate(() => ((document as any).geogirafe.state.language = 'fr'));
+      await setLanguage(page, 'fr');
       await expect(title).not.toHaveText(english);
       await expect(title).not.toHaveText('');
     });
@@ -461,23 +451,17 @@ test.describe('Drawing and measure', () => {
   });
 
   test('#46 Share a drawing and edit it', async ({ page, context }) => {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     let shortUrl = '';
 
     await test.step('Draw a polygon and share the map', async () => {
       await openDrawingPanel(page);
       await drawShape(page, 'polygon', SHAPES.polygon.coordinates);
       await page.locator('girafe-drawing #optionsTitle').fill('Shared polygon');
-      await openPanel(page, 'share-panel');
-      await page.locator('girafe-share #btn-copy-short').click();
-      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toMatch(/\/s\/\w+/);
-      shortUrl = await page.evaluate(() => navigator.clipboard.readText());
+      shortUrl = await generateShortLink(page);
     });
 
     await test.step('Open the link: the drawing is there and can be edited', async () => {
-      const other = await context.newPage();
-      await other.goto(shortUrl);
-      await waitForApp(other);
+      const other = await openApp(context, { path: shortUrl });
       await expect.poll(async () => (await drawnFeatures(other)).map((f) => f.name)).toContain('Shared polygon');
       await openDrawingPanel(other);
       const feature = (await drawnFeatures(other)).find((f) => f.name === 'Shared polygon')!;
@@ -491,8 +475,7 @@ test.describe('Drawing and measure', () => {
 
   test('#208 Convert a local file into a drawing', async ({ page }) => {
     await test.step('1. Drag and drop a GeoJSON file on the map', async () => {
-      await dropFileOnViewport(page, 'pw.geojson', 'application/geo+json', geojsonFile());
-      await expect(treeItem(page, 'pw.geojson')).toBeVisible();
+      await dropGeojson(page);
     });
 
     await test.step('2. Convert the local layer into a drawing', async () => {
@@ -531,7 +514,7 @@ test.describe('Drawing and measure', () => {
       await page.mouse.click(p.x, p.y);
       await page.mouse.click(p.x + 50, p.y, { button: 'right' });
       await page.waitForTimeout(500);
-      expect(await page.evaluate(() => (document as any).geogirafe.state.extendedState.mapcontextmenu?.visible ?? false)).toBe(false);
+      expect(await getState(page, 'extendedState.mapcontextmenu.visible')).toBeFalsy();
       await expect(page.locator('.contextmenu .menu-entry:visible')).toHaveCount(0);
       await page.keyboard.press('Escape');
       await selectDrawingTool(page, 'disable');
@@ -549,11 +532,11 @@ test.describe('Drawing and measure', () => {
 
     await test.step('4. Export a circle as KML: the file is valid', async () => {
       await drawShape(page, 'circle', SHAPES.circle.coordinates);
-      const kml = await download(page, () => page.locator('girafe-drawing #optionsExportLine button', { hasText: 'KML' }).click());
+      const kml = await exportAs(page, 'KML');
       const parsed = await page.evaluate((text) => {
         const doc = new DOMParser().parseFromString(text, 'application/xml');
         return { error: !!doc.querySelector('parsererror'), polygons: doc.getElementsByTagName('Polygon').length };
-      }, kml.content);
+      }, kml.text);
       expect(parsed).toEqual({ error: false, polygons: 1 });
     });
 
@@ -639,75 +622,62 @@ test.describe('Drawing and measure', () => {
     const texts = (await olFeature(page, id)).texts.join(' ');
     expect(texts).toMatch(/\d+\.\d{2} m, 90°/);
   });
-});
 
-// Tests with a patched configuration: the page must be loaded after the patch
-test.describe('Drawing and measure', () => {
-  test.describe('#45 Snapping to snappable layers while drawing', () => {
-    test.beforeEach(async ({ context }) => {
-      test.info().annotations.push({ type: 'configuration', description: `snappingConfig metadata added to ${DEMO.layer}` });
-      await patchThemes(context, (themes) => {
-        for (const layer of findTreeItems(themes, DEMO.layer)) {
-          layer.metadata = { ...layer.metadata, snappingConfig: { tolerance: 20, vertex: true, edge: true } };
-        }
-      });
+  test('#210 Circles and projections', async ({ page }) => {
+    let id = '';
+    await test.step('1. Draw a circle', async () => {
+      await openDrawingPanel(page);
+      await drawShape(page, 'circle', SHAPES.circle.coordinates);
+      id = (await lastFeature(page)).id;
     });
 
-    test('#45 Snapping to snappable layers while drawing', async ({ page }) => {
-      await centerMap(page, CENTER, RESOLUTION);
-      await test.step('Activate the snappable demo layer and its snapping', async () => {
-        await expandGroup(page, DEMO.group);
-        await treeItem(page, DEMO.layer).click();
-        const snapButton = page.locator('girafe-tree-view button[tip="Snap to layer features"]:not(.hidden)').first();
-        await expect(snapButton).toHaveCount(1);
-        // Active by default for layers with a snapping configuration
-        await expect(snapButton).toHaveClass(/\bactive\b/);
-      });
+    await test.step('2. Select a basemap in another projection (Web Mercator)', async () => {
+      await page.locator('girafe-basemap button[tip="Select basemap"]').click();
+      await page.locator('girafe-basemap button:not([tip])', { hasText: /swisstopo|vector/i }).first().click();
+      await expect.poll(() => getState(page, 'projection')).toBe('EPSG:3857');
+    });
 
-      await test.step('Draw a point close to the seed feature: it snaps to it', async () => {
-        await centerMap(page, CENTER, 1);
-        const snapFeatures = page.waitForResponse((r) => r.url().includes('mapserv_proxy') && r.request().method() === 'POST');
-        await openDrawingPanel(page);
-        await snapFeatures;
-        await drawShape(page, 'point', [[CENTER[0] + 4, CENTER[1] - 3]]);
-        const [x, y] = (await lastFeature(page)).geojson.geometry.coordinates;
-        expect(x).toBeCloseTo(DEMO.seedPoint[0], 1);
-        expect(y).toBeCloseTo(DEMO.seedPoint[1], 1);
-      });
+    await test.step('The circle is still a circle, with its azimuth line, and can be edited', async () => {
+      const feature = (await drawnFeatures(page)).find((f) => f.id === id)!;
+      expect(feature.type).toBe(SHAPE.Disk);
+      const ol = await olFeature(page, id);
+      expect(ol.geometryType).toBe('Circle');
+      expect(ol.styleCount, 'circle with its radius line').toBeGreaterThanOrEqual(3);
+      await page.locator('girafe-drawing #optionsStrokeWidth').fill('6');
+      expect((await drawnFeatures(page)).find((f) => f.id === id)!.strokeWidth).toBe(6);
+    });
+
+    await test.step('3. The measure is displayed in meters (not degrees)', async () => {
+      const texts = (await olFeature(page, id)).texts.join(' ');
+      expect(texts).toMatch(/\b\d+\.\d{2} m\b/);
+      expect(texts).not.toMatch(/°/);
     });
   });
+});
 
-  test.describe('#210 Circles and projections', () => {
-    test('#210 Circles and projections', async ({ page }) => {
-      let id = '';
-      await centerMap(page, CENTER, RESOLUTION);
-      await test.step('1. Draw a circle', async () => {
-        await openDrawingPanel(page);
-        await drawShape(page, 'circle', SHAPES.circle.coordinates);
-        id = (await lastFeature(page)).id;
-      });
+// Without the beforeEach above, which loads the page
+test.describe('Drawing and measure', () => {
+  test('#45 Snapping to snappable layers while drawing', async ({ context }) => {
+    await patchTreeItem(context, DEMO.layer, { metadata: { snappingConfig: { tolerance: 20, vertex: true, edge: true } } });
+    const page = await openApp(context);
+    await centerMap(page, CENTER, RESOLUTION);
+    await test.step('Activate the snappable demo layer and its snapping', async () => {
+      await activateDemoLayers(page);
+      const snapButton = page.locator('girafe-tree-view button[tip="Snap to layer features"]:not(.hidden)').first();
+      await expect(snapButton).toHaveCount(1);
+      // Active by default for layers with a snapping configuration
+      await expect(snapButton).toHaveClass(/\bactive\b/);
+    });
 
-      await test.step('2. Select a basemap in another projection (Web Mercator)', async () => {
-        await page.locator('girafe-basemap button[tip="Select basemap"]').click();
-        await page.locator('girafe-basemap button:not([tip])', { hasText: /swisstopo|vector/i }).first().click();
-        await expect.poll(() => page.evaluate(() => (document as any).geogirafe.state.projection)).toBe('EPSG:3857');
-      });
-
-      await test.step('The circle is still a circle, with its azimuth line, and can be edited', async () => {
-        const feature = (await drawnFeatures(page)).find((f) => f.id === id)!;
-        expect(feature.type).toBe(SHAPE.Disk);
-        const ol = await olFeature(page, id);
-        expect(ol.geometryType).toBe('Circle');
-        expect(ol.styleCount, 'circle with its radius line').toBeGreaterThanOrEqual(3);
-        await page.locator('girafe-drawing #optionsStrokeWidth').fill('6');
-        expect((await drawnFeatures(page)).find((f) => f.id === id)!.strokeWidth).toBe(6);
-      });
-
-      await test.step('3. The measure is displayed in meters (not degrees)', async () => {
-        const texts = (await olFeature(page, id)).texts.join(' ');
-        expect(texts).toMatch(/\b\d+\.\d{2} m\b/);
-        expect(texts).not.toMatch(/°/);
-      });
+    await test.step('Draw a point close to the seed feature: it snaps to it', async () => {
+      await centerMap(page, CENTER, 1);
+      const snapFeatures = page.waitForResponse((r) => r.url().includes('mapserv_proxy') && r.request().method() === 'POST');
+      await openDrawingPanel(page);
+      await snapFeatures;
+      await drawShape(page, 'point', [[CENTER[0] + 4, CENTER[1] - 3]]);
+      const [x, y] = (await lastFeature(page)).geojson.geometry.coordinates;
+      expect(x).toBeCloseTo(DEMO.seedPoint[0], 1);
+      expect(y).toBeCloseTo(DEMO.seedPoint[1], 1);
     });
   });
 });

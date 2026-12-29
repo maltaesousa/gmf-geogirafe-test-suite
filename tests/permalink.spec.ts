@@ -1,16 +1,10 @@
 import { Page } from '@playwright/test';
 import { test, expect } from './support/fixtures';
-import { centerMap, DEMO, getView, patchConfig, patchThemes } from './support/helpers';
-import { activateLayer, expandGroup, treeButton } from './support/layertree';
-import {
-  drawnFeatures,
-  generateShortLink,
-  layerStates,
-  longShareLink,
-  openInNewContext,
-  rewriteShareLink,
-  selectedFeatures
-} from './support/permalink';
+import { centerMap, DEMO, getState, getView, openPanel, patchConfig, patchThemes } from './support/helpers';
+import { drawnFeatures } from './support/drawing';
+import { activateDemoLayers, activateLayer, expandGroup, layerStates, treeButton } from './support/layertree';
+import { generateShortLink, longShareLink, openInNewContext, rewriteShareLink } from './support/permalink';
+import { selectedFeatures } from './support/query';
 
 const SEED = DEMO.seedPoint;
 
@@ -35,12 +29,7 @@ async function expectSelectionWindowWith(page: Page, text: string) {
   await expect(page.locator('girafe-selection-window').getByText(text, { exact: true }).first()).toBeVisible();
 }
 
-/** Not active by default, so the shared state differs from the default */
-async function activateDemoLayer(page: Page) {
-  await expandGroup(page, DEMO.group);
-  await activateLayer(page, DEMO.layer);
-  await expect.poll(async () => (await layerStates(page))[`${DEMO.theme}/${DEMO.group}/${DEMO.layer}`]).toBe('on');
-}
+const LAYER_PATH = `${DEMO.theme}/${DEMO.group}/${DEMO.layer}`;
 
 test.describe('Permalink', () => {
   test.describe('#128', () => {
@@ -48,7 +37,7 @@ test.describe('Permalink', () => {
     test('#128 Permalink selecting one feature by attribute', async ({ page }) => {
       await test.step('One feature is visible in the result panel', async () => {
         await expect.poll(async () => (await selectedFeatures(page)).length).toBe(1);
-        expect((await selectedFeatures(page))[0].details).toBe(DEMO.seedPointDetails);
+        expect((await selectedFeatures(page))[0].properties.details).toBe(DEMO.seedPointDetails);
         await expectSelectionWindowWith(page, DEMO.seedPointDetails);
       });
       await test.step('The map is centered on it', async () => {
@@ -63,9 +52,9 @@ test.describe('Permalink', () => {
     });
     test('#130 Permalink selecting features with several attributes', async ({ page }) => {
       await test.step('The features matching all the attributes are visible in the result panel', async () => {
-        await expect.poll(async () => (await selectedFeatures(page)).map((f) => f.details)).toContain(DEMO.seedPointDetails);
-        for (const feature of await selectedFeatures(page)) {
-          expect(feature).toMatchObject({ details: DEMO.seedPointDetails, state: DEMO.seedPointState });
+        await expect.poll(async () => (await selectedFeatures(page)).map((f) => f.properties.details)).toContain(DEMO.seedPointDetails);
+        for (const { properties } of await selectedFeatures(page)) {
+          expect(properties).toMatchObject({ details: DEMO.seedPointDetails, state: DEMO.seedPointState });
         }
         await expectSelectionWindowWith(page, DEMO.seedPointDetails);
       });
@@ -80,7 +69,7 @@ test.describe('Permalink', () => {
     let shortLink = '';
     await test.step('Change the map and the layers', async () => {
       await centerMap(page, center, 5);
-      await activateDemoLayer(page);
+      await activateDemoLayers(page);
     });
     await test.step('Click on the share button and copy the link', async () => {
       await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -103,7 +92,7 @@ test.describe('Permalink', () => {
     const center = [DEMO.parentPolygon[2], DEMO.parentPolygon[3]] as [number, number];
     await test.step('Change the map and the layers', async () => {
       await centerMap(page, center, 2);
-      await activateDemoLayer(page);
+      await activateDemoLayers(page);
     });
     await test.step('Copy the long link and open it in a new tab: same map and layers', async () => {
       const link = await longShareLink(page);
@@ -128,8 +117,8 @@ test.describe('Permalink', () => {
         link = await longShareLink(page);
       });
       await test.step('Open the link logged out: a message says the layer cannot be added', async () => {
-        // The service worker initializes the authentication before the hash is read
-        const other = await openInNewContext(browser, link, undefined, { serviceWorkers: 'allow' }); // explicit, it's the point of the test
+        // Its service worker initializes the authentication before the hash is read
+        const other = await openInNewContext(browser, link);
         await expect(
           other.locator('girafe-infobox .content > div.warning', { hasText: 'you do not have the rights' })
         ).toBeVisible();
@@ -201,21 +190,21 @@ test.describe('Permalink', () => {
     test.slow();
     let shortLink = '';
     await test.step('Choose the 2D/3D side by side layout and share the map', async () => {
-      await page.locator('button[tip="layout-panel"]').first().click();
+      await openPanel(page, 'layout-panel');
       await page.locator('girafe-layout button[tip="2x1"]').click();
       const cells = page.locator('girafe-layout select.cell-select');
       await expect(cells).toHaveCount(2);
       await cells.nth(0).selectOption('map-2d');
       await cells.nth(1).selectOption('map-3d');
       await expect
-        .poll(async () => page.evaluate(() => (document as any).geogirafe.state.layout.cells))
+        .poll(() => getState(page, 'layout.cells'))
         .toEqual(['map-2d', 'map-3d']);
       shortLink = await generateShortLink(page);
     });
     await test.step('Open the link in a new tab: the same layout and 3D view are restored', async () => {
       const other = await openInNewContext(browser, shortLink);
       await expect
-        .poll(() => other.evaluate(() => JSON.parse(JSON.stringify((document as any).geogirafe.state.layout))))
+        .poll(() => getState(other, 'layout'))
         .toMatchObject({ type: '2x1', cells: ['map-2d', 'map-3d'] });
       await expect(other.locator('girafe-map-3d').first()).toBeVisible();
       await other.context().close();
@@ -227,32 +216,27 @@ test.describe('Permalink', () => {
       });
       const other = await openInNewContext(browser, oldLink);
       await expect
-        .poll(() => other.evaluate(() => JSON.parse(JSON.stringify((document as any).geogirafe.state.layout))))
+        .poll(() => getState(other, 'layout'))
         .toMatchObject({ type: '2x1', cells: ['map-2d', 'map-3d'] });
       await other.context().close();
     });
   });
 
   test.describe('with share.preferNames', () => {
+    const PREFER_NAMES = { share: { preferNames: true } };
     test.beforeEach(async ({ context }) => {
-      test.info().annotations.push({ type: 'configuration', description: 'share.preferNames = true' });
-      await patchConfig(context, (config) => {
-        config.share.preferNames = true;
-      });
+      await patchConfig(context, PREFER_NAMES);
     });
 
     test('#239 Share with layer names', async ({ page, browser }) => {
       let shortLink = '';
       await test.step('Share a map with some layers', async () => {
-        await activateDemoLayer(page);
+        await activateDemoLayers(page);
         shortLink = await generateShortLink(page);
       });
       await test.step('Open the link after the layer ids changed in the backend: the same layers are activated', async () => {
         const other = await openInNewContext(browser, shortLink, async (context) => {
-          test.info().annotations.push({ type: 'simulated data', description: 'All the tree item ids of /themes + 1000' });
-          await patchConfig(context, (config) => {
-            config.share.preferNames = true;
-          });
+          await patchConfig(context, PREFER_NAMES);
           await patchThemes(context, (themes) => {
             const shift = (items: any[]) => {
               for (const item of items ?? []) {
@@ -264,7 +248,7 @@ test.describe('Permalink', () => {
           });
         });
         await expect
-          .poll(async () => (await layerStates(other))[`${DEMO.theme}/${DEMO.group}/${DEMO.layer}`])
+          .poll(async () => (await layerStates(other))[LAYER_PATH])
           .toBe('on');
         await other.context().close();
       });

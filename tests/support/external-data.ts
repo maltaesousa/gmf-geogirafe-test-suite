@@ -1,19 +1,5 @@
-import { Page } from '@playwright/test';
-
-export async function dropFileOnViewport(page: Page, fileName: string, mimeType: string, content: string) {
-  const dataTransfer = await page.evaluateHandle(
-    ([name, type, text]) => {
-      const dt = new DataTransfer();
-      dt.items.add(new File([text], name, { type }));
-      return dt;
-    },
-    [fileName, mimeType, content]
-  );
-  const viewport = page.locator('girafe-map-2d .ol-viewport').first();
-  await viewport.dispatchEvent('dragenter', { dataTransfer });
-  await viewport.dispatchEvent('dragover', { dataTransfer });
-  await viewport.dispatchEvent('drop', { dataTransfer });
-}
+import { expect, Page } from '@playwright/test';
+import { dropFileOnMap, openPanel, treeItem } from './helpers';
 
 /** WGS84, near the demo data */
 export const NEUCHATEL = {
@@ -32,7 +18,7 @@ export const NEUCHATEL = {
   ]
 };
 
-export function geojsonFile(): string {
+function geojsonFile(): string {
   return JSON.stringify({
     type: 'FeatureCollection',
     features: [
@@ -44,7 +30,7 @@ export function geojsonFile(): string {
 }
 
 /** Red line, width 4 */
-export function kmlFile(): string {
+function kmlFile(): string {
   const coordinates = NEUCHATEL.line.map((c) => c.join(',')).join(' ');
   return `<?xml version="1.0" encoding="UTF-8"?>
 <kml xmlns="http://www.opengis.net/kml/2.2">
@@ -81,3 +67,32 @@ export function partlyOutOfBoundsGeojsonFile(): string {
 
 /** Allowed by the CSP */
 export const GEOADMIN_WMS = 'https://wms.geo.admin.ch/?lang=en';
+
+/** A queryable layer of this WMS that covers Neuchâtel */
+export const MUNICIPALITY_LAYER = 'Information about Municipality - CS';
+
+export async function dropKml(page: Page) {
+  await dropFileOnMap(page, 'pw.kml', 'application/vnd.google-earth.kml+xml', kmlFile());
+  await expect(treeItem(page, 'pw.kml')).toBeVisible();
+}
+
+export async function dropGeojson(page: Page) {
+  await dropFileOnMap(page, 'pw.geojson', 'application/geo+json', geojsonFile());
+  await expect(treeItem(page, 'pw.geojson')).toBeVisible();
+}
+
+/** In the list of layers of a connected online resource */
+export async function addExternalLayer(page: Page, title: string) {
+  await page.locator('girafe-ext-layer #layer-search-field').fill(title);
+  await page.locator('girafe-ext-layer li.result', { hasText: title }).first().locator('button').first().click();
+  await page.locator('girafe-ext-layer #add').click();
+  await expect(treeItem(page, title)).toBeVisible();
+}
+
+export async function importMunicipalityLayer(page: Page) {
+  await openPanel(page, 'external-entry');
+  await page.locator('girafe-ext-layer #url').fill(GEOADMIN_WMS);
+  await page.locator('girafe-ext-layer button.scan-button').click();
+  await expect(page.locator('girafe-ext-layer li.result').first()).toBeVisible({ timeout: 30_000 });
+  await addExternalLayer(page, MUNICIPALITY_LAYER);
+}

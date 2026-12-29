@@ -598,3 +598,41 @@ WHERE f.name IN ('desktop', 'mobile') AND t.type = 'theme' AND t.name = 'demo_py
 INSERT INTO main.interface_layer (interface_id, layer_id)
 SELECT f.id, l.id FROM main.interface f, main.treeitem l
 WHERE f.name IN ('desktop', 'mobile') AND l.type = 'l_wms' AND l.name = 'pytree testing area';
+
+-- Disclaimers of a theme and of a group
+
+WITH item AS (
+    INSERT INTO main.treeitem (type, name) VALUES ('group', 'demo_disclaimer_group') RETURNING id
+), grp AS (
+    INSERT INTO main.treegroup (id) SELECT id FROM item RETURNING id
+)
+INSERT INTO main.layergroup (id) SELECT id FROM grp;
+
+WITH item AS (
+    INSERT INTO main.treeitem (type, name) VALUES ('theme', 'demo_disclaimer') RETURNING id
+), grp AS (
+    INSERT INTO main.treegroup (id) SELECT id FROM item RETURNING id
+)
+INSERT INTO main.theme (id, ordering, public) SELECT id, 5, true FROM grp;
+
+INSERT INTO main.layergroup_treeitem (treegroup_id, treeitem_id, ordering)
+SELECT g.id, i.id, v.ordering
+FROM (VALUES
+    ('theme', 'demo_disclaimer', 'group', 'demo_disclaimer_group', 0),
+    ('group', 'demo_disclaimer_group', 'l_wms', 'demo_mapserver', 0),
+    ('group', 'demo_disclaimer_group', 'l_wms', 'pytree testing area', 1)
+) AS v (parent_type, parent_name, item_type, item_name, ordering)
+JOIN main.treeitem g ON g.type = v.parent_type AND g.name = v.parent_name
+JOIN main.treeitem i ON i.type = v.item_type AND i.name = v.item_name;
+
+INSERT INTO main.metadata (name, value, item_id)
+SELECT 'disclaimer', v.value, i.id
+FROM (VALUES
+    ('demo_disclaimer', 'Demo theme disclaimer: https://geomapfish.org/'),
+    ('demo_disclaimer_group', 'Demo group disclaimer')
+) AS v (name, value)
+JOIN main.treeitem i ON i.name = v.name;
+
+INSERT INTO main.interface_theme (interface_id, theme_id)
+SELECT f.id, t.id FROM main.interface f, main.treeitem t
+WHERE f.name IN ('desktop', 'mobile') AND t.type = 'theme' AND t.name = 'demo_disclaimer';

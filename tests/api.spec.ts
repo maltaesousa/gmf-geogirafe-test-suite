@@ -232,10 +232,10 @@ test.describe('API', () => {
     await test.step('Layers', async () => {
       await expect
         .poll(() =>
-          page.evaluate((name) => {
+          page.evaluate(() => {
             const map = (document.querySelector('geogirafe-map') as any).context.mapManager.getMap();
             return JSON.stringify(map.getAllLayers().map((l: any) => l.getSource?.()?.getParams?.()?.LAYERS ?? ''));
-          }, DEMO.layer)
+          })
         )
         .toContain('demo01_edit_point');
     });

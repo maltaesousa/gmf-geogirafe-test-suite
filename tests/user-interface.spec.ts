@@ -1,31 +1,30 @@
 import { BrowserContext, Page } from '@playwright/test';
-import { test, expect } from './support/fixtures';
-import { baseURL } from '../playwright.config';
-import { centerMap, clickOnMap, DEMO, openPanel, patchConfig, patchJsonResponse, setSwitch, toolbarButton, waitForApp } from './support/helpers';
+import { test, expect, openApp, skipOnboardingTour } from './support/fixtures';
 import {
-  activateDemoLayer,
   boundingBox,
-  collectErrors,
-  dragBy,
-  girafeInterface,
-  querySeedPoint,
-  selectionWindow,
-  isLayerActive,
-  loginWithForm,
-  openApp,
-  queryAt,
-  setSelectPreference,
-  showUserPreferences
-} from './support/ui';
+  centerMap,
+  clickOnMap,
+  DEMO,
+  getState,
+  openPanel,
+  patchConfig,
+  patchJsonResponse,
+  setSwitch,
+  toolbarButton,
+  treeItem,
+  waitForApp
+} from './support/helpers';
+import { drawnFeatures } from './support/drawing';
+import { activateDemoLayers, layerState, loginWithForm } from './support/layertree';
+import { querySeedPoint, SEED_LAYERS, selectionWindow } from './support/query';
+import { collectErrors, dragBy, setSelectPreference, showUserPreferences } from './support/ui';
 
 test.describe('User interface', () => {
   test('#166 App loading', async ({ context }) => {
     // Routes disable the HTTP cache, needed to show the icons directly
     await context.unrouteAll();
     const page = await context.newPage();
-    await page.addInitScript((url) => {
-      window.localStorage.setItem(url, JSON.stringify({ onboardingTourAlreadyDone: 'true' }));
-    }, baseURL);
+    await skipOnboardingTour(page);
 
     await test.step('Load the app: a loading spinner is displayed while the app is loading', async () => {
       await page.goto('', { waitUntil: 'commit' });
@@ -49,13 +48,12 @@ test.describe('User interface', () => {
       await openPanel(page, 'drawing-panel');
       const point = page.locator('girafe-drawing button[tip="Point"]');
       await expect(point).toBeVisible();
-      const icons = await page.locator('girafe-drawing button[tip] img').evaluateAll((images) =>
-        images
-          .filter((img) => (img as HTMLImageElement).getBoundingClientRect().width > 0)
-          .map((img) => ({ src: (img as HTMLImageElement).src, loaded: (img as HTMLImageElement).naturalWidth > 0 }))
-      );
-      expect(icons.length).toBeGreaterThan(5);
-      expect(icons.filter((icon) => !icon.loaded), 'Icons not loaded').toEqual([]);
+      const notLoaded = () =>
+        page
+          .locator('girafe-drawing button[tip] img:visible')
+          .evaluateAll((images) => images.filter((img) => !(img as HTMLImageElement).naturalWidth).map((img) => (img as HTMLImageElement).src));
+      expect(await page.locator('girafe-drawing button[tip] img:visible').count()).toBeGreaterThan(5);
+      await expect.poll(notLoaded, 'Icons not loaded').toEqual([]);
       // Styled button: transparent background instead of the default ButtonFace
       expect(await point.evaluate((button) => getComputedStyle(button).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
     });
@@ -63,8 +61,8 @@ test.describe('User interface', () => {
 
   test('#168 Open a window', async ({ page }) => {
     await test.step('Do a query on the demo layer: the result window opens', async () => {
+      await activateDemoLayers(page, SEED_LAYERS);
       await querySeedPoint(page);
-      await expect(selectionWindow(page)).toBeVisible();
       await expect(selectionWindow(page).locator('td.value', { hasText: DEMO.seedPointDetails })).toBeVisible();
     });
 
@@ -91,6 +89,7 @@ test.describe('User interface', () => {
   });
 
   test('#169 Move and resize the query-result-window', async ({ page }) => {
+    await activateDemoLayers(page, SEED_LAYERS);
     await querySeedPoint(page);
     const window = selectionWindow(page);
     await expect(window).toBeVisible();
@@ -172,7 +171,7 @@ test.describe('User interface', () => {
 
     await test.step('Choose the dark display mode: the interface is dark', async () => {
       await setSelectPreference(page, 'darkFrontendMode', 'dark');
-      expect((await girafeInterface(page)).darkFrontendMode).toBe(true);
+      expect(await getState(page, 'interface.darkFrontendMode')).toBe(true);
       await expect.poll(panelBrightness).toBeLessThan(3 * 100);
     });
   });
@@ -184,7 +183,7 @@ test.describe('User interface', () => {
     await test.step('Switch to dark map mode', async () => {
       await openPanel(page, 'user-preferences-panel');
       await setSwitch(page.locator('girafe-user-preferences input#darkMapMode'));
-      expect((await girafeInterface(page)).darkMapMode).toBe(true);
+      expect(await getState(page, 'interface.darkMapMode')).toBe(true);
       await expect(map).toHaveClass(/darkmap/);
       await expect.poll(canvasFilter).toContain('invert');
     });
@@ -192,7 +191,7 @@ test.describe('User interface', () => {
     await test.step('Switch the background layer: it stays dark', async () => {
       await setSelectPreference(page, 'basemap', 'Empty');
       await setSelectPreference(page, 'basemap', 'OpenStreetMap');
-      expect((await girafeInterface(page)).darkMapMode).toBe(true);
+      expect(await getState(page, 'interface.darkMapMode')).toBe(true);
       await expect(map).toHaveClass(/darkmap/);
       await expect.poll(canvasFilter).toContain('invert');
     });
@@ -200,7 +199,7 @@ test.describe('User interface', () => {
 
   test('#181 A simple help is shown on pressing help button', async ({ page }) => {
     await toolbarButton(page, 'help').click();
-    expect((await girafeInterface(page)).helpVisible).toBe(true);
+    expect(await getState(page, 'interface.helpVisible')).toBe(true);
     const help = page.locator('girafe-help');
     await expect(help.locator('#themes-description')).toBeVisible();
     await expect(help.locator('#search-description')).toBeVisible();
@@ -286,10 +285,7 @@ test.describe('User interface', () => {
   });
 
   test('#184 Iframe wizard', async ({ context }) => {
-    test.info().annotations.push({
-      type: 'configuration',
-      description: 'share.iframeBaseUrl set to /iframe_api (the default iframe.html is not served by GeoMapFish)'
-    });
+    // The default iframe.html is not served by GeoMapFish
     await patchConfig(context, (config) => {
       config.share.iframeBaseUrl = config.share.createUrl.replace('short/create', 'iframe_api');
     });
@@ -364,19 +360,16 @@ test.describe('User interface', () => {
 
     await test.step('Projection: applied', async () => {
       await setSelectPreference(page, 'projection', 'WGS84');
-      await expect.poll(() => page.evaluate(() => (document as any).geogirafe.state.projection)).toBe('EPSG:4326');
+      await expect.poll(() => getState(page, 'projection')).toBe('EPSG:4326');
       await setSelectPreference(page, 'projection', 'MN95');
-      await expect.poll(() => page.evaluate(() => (document as any).geogirafe.state.projection)).toBe('EPSG:2056');
+      await expect.poll(() => getState(page, 'projection')).toBe('EPSG:2056');
     });
 
     await test.step('Selection component: the query results are displayed in a grid', async () => {
       await setSelectPreference(page, 'selectionComponent', 'grid');
-      await activateDemoLayer(page);
-      await centerMap(page, DEMO.seedPoint, 2);
-      await queryAt(page, DEMO.seedPoint);
-      await expect(page.locator('girafe-selection-grid').getByText(DEMO.seedPointDetails).first()).toBeVisible({
-        timeout: 30_000
-      });
+      await activateDemoLayers(page, SEED_LAYERS);
+      await querySeedPoint(page);
+      await expect(page.locator('girafe-selection-grid').getByText(DEMO.seedPointDetails).first()).toBeVisible();
       await expect(selectionWindow(page)).toBeHidden();
     });
 
@@ -384,13 +377,13 @@ test.describe('User interface', () => {
       await showUserPreferences(page);
       await page.locator('girafe-user-preferences #reset-all').click();
       await page.locator('girafe-modals button[i18n="Yes"]:visible').click();
-      await expect.poll(async () => (await girafeInterface(page)).selectionComponent).toBe('window');
+      await expect.poll(() => getState(page, 'interface.selectionComponent')).toBe('window');
     });
   });
 
   test('#200 Map layout grid', async ({ page }) => {
     const layout = page.locator('girafe-layout');
-    const layoutState = () => page.evaluate(() => JSON.parse(JSON.stringify((document as any).geogirafe.state.layout)));
+    const layoutState = () => getState(page, 'layout');
 
     await test.step('Open the layout panel: the layout buttons are displayed, the active one is highlighted', async () => {
       await openPanel(page, 'layout-panel');
@@ -449,7 +442,7 @@ test.describe('User interface', () => {
   test('#249 Fullscreen mode and small screens', async ({ page }) => {
     await test.step('Click on the fullscreen mode button: only the map remains', async () => {
       await page.locator('girafe-map-2d button[tip="fullscreen-on"]').click();
-      expect((await girafeInterface(page)).fullscreenMode).toBe(true);
+      expect(await getState(page, 'interface.fullscreenMode')).toBe(true);
       await expect(page.locator('girafe-app')).toHaveClass(/fullscreen-mode/);
       await expect(page.locator('girafe-app > header')).toBeHidden();
       await expect(page.locator('#buttonbar')).toBeHidden();
@@ -499,82 +492,75 @@ test.describe('User interface', () => {
     // GeoGirafe logs in through its service worker
     test.use({ serviceWorkers: 'allow' });
 
-  test('#197 User preferences saved in the backend', async ({ browser, context }) => {
-    test.info().annotations.push({
-      type: 'configuration',
-      description: 'userdata.source = server with the GeoMapFish /user/settings service'
-    });
-    const useServerSettings = (config: any) => {
-      const backend = config.share.createUrl.replace('short/create', '');
-      config.userdata = { source: 'server', getUrl: `${backend}user/settings`, postUrl: `${backend}user/settings` };
-    };
-    // The tour also saves to user/settings, and can't be closed (issue#229.md)
-    const withoutOnboarding = (context: BrowserContext) =>
-      patchJsonResponse(context, '**/static-frontend/config.desktop.json*', (config) => delete config.onboarding);
-    const otherBrowser = await browser.newContext({
-      ignoreHTTPSErrors: true,
-      locale: 'en-US',
-      viewport: { width: 1600, height: 900 }
-    });
-    const resetSettings = () => context.request.post('user/settings', { data: {} });
-    let page: Page | undefined;
-    try {
-      await test.step('Log in, open the user preferences and change some options', async () => {
-        await patchConfig(context, useServerSettings);
-        await withoutOnboarding(context);
-        page = await openApp(context);
-        await loginWithForm(page);
+    test('#197 User preferences saved in the backend', async ({ browser, context }) => {
+      // Service of GeoMapFish
+      const useServerSettings = (config: any) => {
+        const backend = config.share.createUrl.replace('short/create', '');
+        config.userdata = { source: 'server', getUrl: `${backend}user/settings`, postUrl: `${backend}user/settings` };
+      };
+      // The tour also saves to user/settings, and can't be closed (issue#229.md)
+      const withoutOnboarding = (context: BrowserContext) =>
+        patchJsonResponse(context, '**/static-frontend/config.desktop.json*', (config) => delete config.onboarding);
+      const otherBrowser = await browser.newContext({
+        ignoreHTTPSErrors: true,
+        locale: 'en-US',
+        viewport: { width: 1600, height: 900 }
+      });
+      const resetSettings = () => context.request.post('user/settings', { data: {} });
+      let page: Page | undefined;
+      try {
+        await test.step('Log in, open the user preferences and change some options', async () => {
+          await patchConfig(context, useServerSettings);
+          await withoutOnboarding(context);
+          page = await openApp(context);
+          await loginWithForm(page);
+          await resetSettings();
+          await page.reload();
+          await waitForApp(page);
+          const saved = page.waitForResponse((r) => r.url().includes('user/settings') && r.request().method() === 'POST');
+          await setSelectPreference(page, 'language', 'fr');
+          expect((await saved).status()).toBe(200);
+          const savedDarkMap = page.waitForResponse(
+            (r) => r.url().includes('user/settings') && r.request().method() === 'POST'
+          );
+          await setSwitch(page.locator('girafe-user-preferences input#darkMapMode'));
+          expect((await savedDarkMap).status()).toBe(200);
+        });
+
+        await test.step('Log in with the same account on another browser: the preferences are restored', async () => {
+          await patchConfig(otherBrowser, useServerSettings);
+          await withoutOnboarding(otherBrowser);
+          const other = await openApp(otherBrowser);
+          await loginWithForm(other);
+          await expect(other.locator('girafe-theme-select button[tip="Theme selection"]')).toContainText('Thèmes');
+          await expect.poll(() => getState(other, 'interface.darkMapMode')).toBe(true);
+          await expect(other.locator('girafe-map-2d #ol-map')).toHaveClass(/darkmap/);
+        });
+      } finally {
+        // Before the reset: open pages save their settings again when closed
+        await otherBrowser.close();
+        await page?.close();
         await resetSettings();
-        await page.reload();
-        await waitForApp(page);
-        const saved = page.waitForResponse((r) => r.url().includes('user/settings') && r.request().method() === 'POST');
-        await setSelectPreference(page, 'language', 'fr');
-        expect((await saved).status()).toBe(200);
-        const savedDarkMap = page.waitForResponse(
-          (r) => r.url().includes('user/settings') && r.request().method() === 'POST'
-        );
-        await setSwitch(page.locator('girafe-user-preferences input#darkMapMode'));
-        expect((await savedDarkMap).status()).toBe(200);
-      });
-
-      await test.step('Log in with the same account on another browser: the preferences are restored', async () => {
-        await patchConfig(otherBrowser, useServerSettings);
-        await withoutOnboarding(otherBrowser);
-        const other = await openApp(otherBrowser);
-        await loginWithForm(other);
-        await expect(other.locator('girafe-theme-select button[tip="Theme selection"]')).toContainText('Thèmes');
-        await expect.poll(async () => (await girafeInterface(other)).darkMapMode).toBe(true);
-        await expect(other.locator('girafe-map-2d #ol-map')).toHaveClass(/darkmap/);
-      });
-    } finally {
-      // Before the reset: open pages save their settings again when closed
-      await otherBrowser.close();
-      await page?.close();
-      await resetSettings();
-    }
-  });
+      }
+    });
   });
 
-  test('#198 Contact form with long state', async ({ context }) => {
-    test.info().annotations.push({ type: 'configuration', description: 'contact configured at install (setup/configure_front.py)' });
-    const page = await openApp(context);
+  test('#198 Contact form with long state', async ({ page, context }) => {
     const drawnPoints: [number, number][] = [
       [DEMO.seedPoint[0] - 300, DEMO.seedPoint[1]],
       [DEMO.seedPoint[0], DEMO.seedPoint[1] + 300],
       [DEMO.seedPoint[0] + 300, DEMO.seedPoint[1]]
     ];
-    const drawingCount = (p: Page) =>
-      p.evaluate(() => (document as any).geogirafe.state.extendedState.drawing?.features?.length ?? 0);
-
+    // The contact is configured at install (setup/configure_front.py)
     await test.step('Activate layers, draw several features', async () => {
-      await activateDemoLayer(page);
+      await activateDemoLayers(page);
       await centerMap(page, DEMO.seedPoint, 2);
       await openPanel(page, 'drawing-panel');
       for (const coordinate of drawnPoints) {
         await page.locator('girafe-drawing button[tip="Point"]').click();
         await clickOnMap(page, coordinate);
       }
-      await expect.poll(() => drawingCount(page)).toBe(drawnPoints.length);
+      await expect.poll(() => drawnFeatures(page)).toHaveLength(drawnPoints.length);
     });
 
     let shortUrl = '';
@@ -587,28 +573,26 @@ test.describe('User interface', () => {
 
     await test.step('Open this link: the same map state is restored', async () => {
       const restored = await openApp(context, { path: shortUrl });
-      await expect.poll(() => drawingCount(restored)).toBe(drawnPoints.length);
-      await expect(restored.locator(`girafe-tree-view span[i18n="${DEMO.layer}"]`).first()).toBeVisible();
-      expect(await isLayerActive(restored, DEMO.layer)).toBe(true);
+      await expect.poll(() => drawnFeatures(restored)).toHaveLength(drawnPoints.length);
+      await expect(treeItem(restored, DEMO.layer)).toBeVisible();
+      expect(await layerState(restored, DEMO.layer, 'active')).toBe(true);
     });
   });
 
   test('#202 Branding', async ({ page, context }) => {
-    test.info().annotations.push({ type: 'configuration', description: 'branding configured (logo, title, banner)' });
-
     await test.step('Default configuration: the prototype banner is shown', async () => {
       await expect(page.locator('girafe-prototype-banner a')).toBeVisible();
     });
 
     let branded: Page;
     await test.step('Configured logo, title and banner: the header displays them', async () => {
-      await patchConfig(context, (config) => {
-        config.branding = {
+      await patchConfig(context, {
+        branding: {
           logo: 'images/logo/favicon_black.svg',
           appTitle: 'Test geoportal',
           showAppTitleInHeader: true,
           prototypeBanner: false
-        };
+        }
       });
       branded = await openApp(context);
       await expect(branded.locator('girafe-header #logo')).toHaveAttribute('src', /favicon_black\.svg$/);
@@ -626,7 +610,6 @@ test.describe('User interface', () => {
   });
 
   test('#212 Optional components', async ({ context }) => {
-    test.info().annotations.push({ type: 'configuration', description: 'search, print, share and news removed from the configuration' });
     await patchConfig(context, (config) => {
       delete config.search;
       delete config.print;
@@ -659,7 +642,6 @@ test.describe('User interface', () => {
   });
 
   test('#219 Feedback button', async ({ context }) => {
-    test.info().annotations.push({ type: 'configuration', description: 'feedback configured on the basemap component, the feedback service is simulated' });
     const feedbacks: any[] = [];
     await context.route('**/test-feedback', async (route) => {
       feedbacks.push(route.request().postDataJSON());

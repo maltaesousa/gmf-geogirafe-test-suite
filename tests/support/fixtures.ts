@@ -1,9 +1,11 @@
-import { BrowserContext, test as base, expect, Page } from '@playwright/test';
+import { APIRequestContext, BrowserContext, test as base, expect, Page, PlaywrightWorkerArgs } from '@playwright/test';
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import { baseURL } from '../../playwright.config';
-import { waitForMapRendered, waitForApp } from './helpers';
+import { TestFeatures } from './editing';
+import { ADMIN_AUTHORIZATION, waitForApp, waitForMapRendered } from './helpers';
 
 export type GirafeOptions = {
-  skipOnboarding: boolean;
   /** Admin basic auth (BASICAUTH=True) */
   loggedIn: boolean;
   startPath: string;
@@ -12,47 +14,98 @@ export type GirafeOptions = {
 export type GirafeFixtures = {
   /** Splash screen gone and map drawn */
   page: Page;
+  testFeatures: TestFeatures;
 };
 
-export const ADMIN = { username: 'admin', password: 'admin' };
-const ADMIN_AUTHORIZATION = `Basic ${Buffer.from(`${ADMIN.username}:${ADMIN.password}`).toString('base64')}`;
+const TILES_DIR = path.join(__dirname, '../../.cache/osm');
 
-type Tile = { status: number; headers: Record<string, string>; body: Buffer };
-const osmTiles = new Map<string, Promise<Tile>>();
-
-/** A hanging OpenStreetMap tile blocks rendercomplete, and all the tests load the same ones */
+/** Kept on the disk: a hanging OpenStreetMap tile blocks rendercomplete, and all the tests load the same ones */
 async function cacheOsmTiles(context: BrowserContext) {
   await context.route('https://tile.openstreetmap.org/**', async (route) => {
-    const url = route.request().url();
-    if (!osmTiles.has(url)) {
-      osmTiles.set(
-        url,
-        route
-          .fetch({ timeout: 5_000 })
-          .then(async (r) => ({ status: r.status(), headers: r.headers(), body: await r.body() }))
-      );
-    }
+    const file = path.join(TILES_DIR, new URL(route.request().url()).pathname.slice(1).replaceAll('/', '-'));
     try {
-      await route.fulfill(await osmTiles.get(url)!);
+      let body: Buffer | undefined = await readFile(file).catch(() => undefined);
+      if (!body) {
+        const response = await route.fetch({ timeout: 5_000 });
+        body = await response.body();
+        if (response.ok()) {
+          await mkdir(TILES_DIR, { recursive: true });
+          // The other workers never see a partial file
+          const partial = `${file}.${process.pid}`;
+          await writeFile(partial, body);
+          await rename(partial, file);
+        }
+      }
+      await route.fulfill({ contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body });
     } catch {
-      osmTiles.delete(url);
       await route.abort().catch(() => undefined);
     }
   });
 }
 
+/** To call before the page is loaded */
+export async function skipOnboardingTour(page: Page) {
+  await page.addInitScript((url) => {
+    // Preferences are stored in localStorage under the URL of the interface
+    for (const key of [url, `${url}mobile`]) {
+      if (!window.localStorage.getItem(key)) {
+        window.localStorage.setItem(key, JSON.stringify({ onboardingTourAlreadyDone: 'true' }));
+      }
+    }
+  }, baseURL);
+}
+
+/** Like the page fixture, for when the configuration must be patched before, or for another page */
+export async function openApp(
+  context: BrowserContext,
+  {
+    path = '',
+    loggedIn = false,
+    skipOnboarding = true,
+    beforeGoto
+  }: { path?: string; loggedIn?: boolean; skipOnboarding?: boolean; beforeGoto?: (page: Page) => void } = {}
+): Promise<Page> {
+  const page = await context.newPage();
+  beforeGoto?.(page);
+  if (loggedIn) {
+    // GMF sends no 401 challenge, so the browser never sends the credentials: add the header ourselves.
+    // Page routes run before context routes, so patchConfig/patchThemes keep it.
+    await page.route(`${new URL(baseURL).origin}/**`, (route) =>
+      route.fallback({ headers: { ...route.request().headers(), authorization: ADMIN_AUTHORIZATION } })
+    );
+  }
+  if (skipOnboarding) {
+    await skipOnboardingTour(page);
+  }
+  await page.goto(path);
+  await waitForApp(page);
+  await waitForMapRendered(page);
+  return page;
+}
+
+function newRequest(playwright: PlaywrightWorkerArgs['playwright'], loggedIn: boolean): Promise<APIRequestContext> {
+  return playwright.request.newContext({
+    baseURL,
+    ignoreHTTPSErrors: true,
+    extraHTTPHeaders: loggedIn ? { Authorization: ADMIN_AUTHORIZATION } : undefined
+  });
+}
+
 export const test = base.extend<GirafeOptions & GirafeFixtures>({
-  skipOnboarding: [true, { option: true }],
   loggedIn: [false, { option: true }],
   startPath: ['', { option: true }],
 
   request: async ({ playwright, loggedIn }, use) => {
-    const request = await playwright.request.newContext({
-      baseURL,
-      ignoreHTTPSErrors: true,
-      extraHTTPHeaders: loggedIn ? { Authorization: ADMIN_AUTHORIZATION } : undefined
-    });
+    const request = await newRequest(playwright, loggedIn);
     await use(request);
+    await request.dispose();
+  },
+
+  testFeatures: async ({ playwright }, use, testInfo) => {
+    const request = await newRequest(playwright, true);
+    const features = new TestFeatures(request, testInfo.parallelIndex);
+    await use(features);
+    await features.deleteAll();
     await request.dispose();
   },
 
@@ -61,26 +114,8 @@ export const test = base.extend<GirafeOptions & GirafeFixtures>({
     await use(context);
   },
 
-  page: async ({ page, loggedIn, skipOnboarding, startPath }, use) => {
-    if (loggedIn) {
-      // GMF sends no 401 challenge, so the browser never sends the credentials: add the header ourselves.
-      // Page routes run before context routes, so patchConfig/patchThemes keep it.
-      await page.route(`${new URL(baseURL).origin}/**`, (route) =>
-        route.fallback({ headers: { ...route.request().headers(), authorization: ADMIN_AUTHORIZATION } })
-      );
-    }
-    if (skipOnboarding) {
-      await page.addInitScript((url) => {
-        // Preferences are stored in localStorage under the base URL
-        if (!window.localStorage.getItem(url)) {
-          window.localStorage.setItem(url, JSON.stringify({ onboardingTourAlreadyDone: 'true' }));
-        }
-      }, baseURL);
-    }
-    await page.goto(startPath);
-    await waitForApp(page);
-    await waitForMapRendered(page);
-    await use(page);
+  page: async ({ context, loggedIn, startPath }, use) => {
+    await use(await openApp(context, { path: startPath, loggedIn }));
   }
 });
 

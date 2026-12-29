@@ -26,8 +26,13 @@ export function lv95ToWgs84([e, n]: number[]): [number, number] {
 
 export type OapifGeometry = { type: string; coordinates: any };
 
-/** Returns the id of the created feature */
-export async function createFeature(
+/** Layers of DEMO.group where the tests create features */
+export const EDIT_COLLECTIONS = DEMO.layers.slice(0, 5);
+
+/** Prefix of the details of the features created by the tests */
+export const TEST_PREFIX = 'pw-';
+
+async function createFeature(
   request: APIRequestContext,
   collection: string,
   geometry: OapifGeometry,
@@ -56,29 +61,51 @@ export async function findFeatures(request: APIRequestContext, collection: strin
   return (json.features as any[]).filter((f) => `${f.properties.details ?? ''}`.startsWith(detailsPrefix));
 }
 
-export async function deleteFeature(request: APIRequestContext, collection: string, id: number | string) {
-  await request.delete(`${OAPIF_URL}/collections/${collection}/items/${id}`);
-}
+/** Features of one test, with their own details and their own area: the tests run in parallel on the same data */
+export class TestFeatures {
+  /** Details of the features, or their prefix */
+  readonly details: string;
+  /** 1 km wide, free of demo features. The layer demo06_edit_parent covers it */
+  readonly center: [number, number];
+  private readonly collections = new Set([DEMO.layer]);
 
-export async function deleteTestFeatures(request: APIRequestContext, collections: string[], prefix = 'pw-') {
-  for (const collection of collections) {
-    const features = await findFeatures(request, collection, prefix).catch(() => []);
-    for (const feature of features) {
-      await deleteFeature(request, collection, feature.id);
+  constructor(
+    private readonly request: APIRequestContext,
+    parallelIndex: number
+  ) {
+    this.details = `${TEST_PREFIX}${Date.now()}-${parallelIndex}`;
+    this.center = [2563000 + parallelIndex * 1000, 1199000];
+  }
+
+  /** Coordinate relative to the center */
+  readonly at = (dx: number, dy: number): [number, number] => [this.center[0] + dx, this.center[1] + dy];
+
+  /** Returns the id of the created feature */
+  readonly create = (collection: string, geometry: OapifGeometry, properties: Record<string, unknown> = {}) => {
+    this.collections.add(collection);
+    return createFeature(this.request, collection, geometry, { details: this.details, ...properties });
+  };
+
+  /** Only the ones of this test, also when created in the editing panel (in DEMO.layer) */
+  async deleteAll() {
+    for (const collection of this.collections) {
+      await deleteFeatures(this.request, collection, this.details);
     }
   }
 }
 
-export const EDIT_COLLECTIONS = [
-  'demo01_edit_point',
-  'demo02_edit_line',
-  'demo03_edit_polygon',
-  'demo04_edit_multiline',
-  'demo05_edit_multipolygon'
-];
-
-/** Free of demo features */
-export const TEST_AREA = { center: [2563000, 1199000] as [number, number], resolution: 2 };
+export async function deleteFeatures(
+  request: APIRequestContext,
+  collection: string,
+  detailsPrefix: string,
+  filter: (details: string) => boolean = () => true
+) {
+  for (const { id, properties } of await findFeatures(request, collection, detailsPrefix)) {
+    if (filter(properties.details)) {
+      await request.delete(`${OAPIF_URL}/collections/${collection}/items/${id}`);
+    }
+  }
+}
 
 export function editPanel(page: Page) {
   return page.locator('girafe-edit');
@@ -95,11 +122,6 @@ export async function selectEditLayer(page: Page, collection: string) {
   await editPanel(page).locator('#layer-selector').selectOption(collection);
 }
 
-export async function startEditing(page: Page, collection: string) {
-  await openEditPanel(page);
-  await selectEditLayer(page, collection);
-}
-
 export function formField(page: Page, name: string) {
   return page.locator(`girafe-edit-form #form-${name}`);
 }
@@ -107,5 +129,3 @@ export function formField(page: Page, name: string) {
 export function editButton(page: Page, text: string) {
   return editPanel(page).locator('button', { hasText: text }).first();
 }
-
-export const ADMIN_BASIC_AUTH = { loggedIn: true };

@@ -1,26 +1,17 @@
-import { APIRequestContext, Page } from '@playwright/test';
+import { Page } from '@playwright/test';
 import { test, expect } from './support/fixtures';
-import { DEMO, getView, openPanel } from './support/helpers';
-import { createFeature, deleteTestFeatures, point } from './support/editing';
+import { centerMap, DEMO, getView, mapCoordinateToPagePixel, openPanel, setLanguage } from './support/helpers';
+import { point, TestFeatures } from './support/editing';
+import { activateDemoLayers } from './support/layertree';
 import {
-  activateDemoLayer,
-  adminRequest,
   drawSelectionRectangle,
   querySeedPoint,
+  SEED_LAYERS,
   selectedFeatures,
   selectionGrid,
-  setLanguage,
   styledSelectedFeatureIds,
   useSelectionGrid
 } from './support/query';
-
-const X = 2570000;
-const Y = 1211000;
-const TEST_POINTS: [number, number][] = [
-  [X, Y],
-  [X + 50, Y],
-  [X + 100, Y]
-];
 
 function gridTab(page: Page, name: string) {
   return selectionGrid(page).locator('#header button.gg-tab', { hasText: name });
@@ -35,52 +26,31 @@ async function columnValues(page: Page, field: string) {
 }
 
 test.describe('Query grid', () => {
-  // Shared test points: parallel workers would recreate them
-  test.describe.configure({ mode: 'default', timeout: 180_000 });
-
-  let api: APIRequestContext;
-
-  test.beforeAll(async ({ playwright }) => {
-    api = await adminRequest(playwright);
-    await deleteTestFeatures(api, ['demo01_edit_point'], 'pw-grid');
-    for (const [i, coordinate] of TEST_POINTS.entries()) {
-      await createFeature(api, 'demo01_edit_point', point(coordinate), {
-        details: `pw-grid-${['b', 'c', 'a'][i]}`,
-        code: ['BBB', 'CCC', 'AAA'][i]
-      });
-    }
-  });
-
-  test.afterAll(async () => {
-    await deleteTestFeatures(api, ['demo01_edit_point'], 'pw-grid');
-    await api.dispose();
-  });
-
   test.beforeEach(async ({ context }) => {
     await useSelectionGrid(context);
   });
 
-  async function selectTestPoints(page: Page) {
-    // The parent polygon covers the test points
-    await activateDemoLayer(page, [...DEMO.overlappingLayers, DEMO.parentLayer]);
+  /** Creates 3 points, and opens the selection tool. Their area is x: -30 to 130, y: -30 to 30 */
+  async function createPoints(page: Page, { create, details, at }: TestFeatures) {
+    for (const [i, code] of ['BBB', 'CCC', 'AAA'].entries()) {
+      await create(DEMO.layer, point(at(i * 50, 0)), { details, code });
+    }
+    await activateDemoLayers(page);
     await openPanel(page, 'selection-tool-panel');
-    await page.evaluate(
-      ([x, y]) => {
-        const view = (document as any).geogirafe.context.mapManager.getMap().getView();
-        view.setCenter([x, y]);
-        view.setResolution(1);
-      },
-      [X + 50, Y]
-    );
+    await centerMap(page, at(50, 0), 1);
+  }
+
+  async function selectNewPoints(page: Page, features: TestFeatures) {
+    await createPoints(page, features);
     await expect(async () => {
-      await drawSelectionRectangle(page, [X - 30, Y - 30], [X + 130, Y + 30]);
+      await drawSelectionRectangle(page, features.at(-30, -30), features.at(130, 30));
       await expect.poll(async () => (await selectedFeatures(page)).length, { timeout: 10_000 }).toBe(3);
-    }).toPass({ timeout: 60_000 });
+    }).toPass();
   }
 
   test('#155 WFS result in a table/grid', async ({ page }) => {
     await test.step('1-2. Select more than one layer in the layer tree', async () => {
-      await activateDemoLayer(page);
+      await activateDemoLayers(page, SEED_LAYERS);
     });
 
     await test.step('3. Query features of more than one layer', async () => {
@@ -102,8 +72,8 @@ test.describe('Query grid', () => {
     });
   });
 
-  test('#156 Sort on a column and center on a feature', async ({ page }) => {
-    await selectTestPoints(page);
+  test('#156 Sort on a column and center on a feature', async ({ page, testFeatures }) => {
+    await selectNewPoints(page, testFeatures);
 
     await test.step('Sort on a column', async () => {
       await selectionGrid(page).locator('.tabulator-col[tabulator-field="code"] .tabulator-col-title').click();
@@ -113,20 +83,21 @@ test.describe('Query grid', () => {
     });
 
     await test.step('Zoom on a line of the table -> the map is centered on the feature', async () => {
-      await page.evaluate(() => (document as any).geogirafe.context.mapManager.getMap().getView().setCenter([2600000, 1200000]));
+      await centerMap(page, [2600000, 1200000]);
       await gridRows(page).filter({ hasText: 'CCC' }).click();
       await selectionGrid(page).locator('button[tip="Zoom to"]').click();
       await expect
         .poll(async () => {
           const { center } = await getView(page);
-          return Math.hypot(center[0] - (X + 50), center[1] - Y);
+          const [x, y] = testFeatures.at(50, 0);
+          return Math.hypot(center[0] - x, center[1] - y);
         })
         .toBeLessThan(100);
     });
   });
 
   test('#157 Translations are made', async ({ page }) => {
-    await activateDemoLayer(page);
+    await activateDemoLayers(page, SEED_LAYERS);
     await querySeedPoint(page);
     const title = selectionGrid(page).locator('#header .label');
     await expect(title).toHaveText('Selection');
@@ -135,8 +106,8 @@ test.describe('Query grid', () => {
     await expect(selectionGrid(page).locator('button[tip="Generate CSV"]')).toHaveAttribute('title', 'Générer CSV');
   });
 
-  test('#158 Click on a line highlights the feature on the map', async ({ page }) => {
-    await selectTestPoints(page);
+  test('#158 Click on a line highlights the feature on the map', async ({ page, testFeatures }) => {
+    await selectNewPoints(page, testFeatures);
     await gridRows(page).filter({ hasText: 'AAA' }).click();
     await expect
       .poll(() =>
@@ -147,28 +118,13 @@ test.describe('Query grid', () => {
       .toEqual(['AAA']);
   });
 
-  test('#160 WFS result with polygon selection', async ({ page }) => {
-    // The parent polygon covers the test points
-    await activateDemoLayer(page, [...DEMO.overlappingLayers, DEMO.parentLayer]);
-    await openPanel(page, 'selection-tool-panel');
-    await page.evaluate(
-      ([x, y]) => {
-        const view = (document as any).geogirafe.context.mapManager.getMap().getView();
-        view.setCenter([x, y]);
-        view.setResolution(1);
-      },
-      [X + 50, Y]
-    );
+  test('#160 WFS result with polygon selection', async ({ page, testFeatures }) => {
+    await createPoints(page, testFeatures);
 
     await test.step('1. Do a polygon selection', async () => {
       await page.locator('girafe-selection-tool button#polygon').click();
-      const { mapCoordinateToPagePixel } = await import('./support/helpers');
-      const vertices: [number, number][] = [
-        [X - 30, Y - 30],
-        [X + 130, Y - 30],
-        [X + 130, Y + 30],
-        [X - 30, Y + 30]
-      ];
+      const { at } = testFeatures;
+      const vertices = [at(-30, -30), at(130, -30), at(130, 30), at(-30, 30)];
       for (const [i, vertex] of vertices.entries()) {
         const { x, y } = await mapCoordinateToPagePixel(page, vertex);
         await page.mouse.click(x, y, { clickCount: i === vertices.length - 1 ? 2 : 1 });
@@ -181,8 +137,8 @@ test.describe('Query grid', () => {
     });
   });
 
-  test('#161 Table/grid result export in CSV', async ({ page }) => {
-    await selectTestPoints(page);
+  test('#161 Table/grid result export in CSV', async ({ page, testFeatures }) => {
+    await selectNewPoints(page, testFeatures);
 
     await test.step('2. Select some lines', async () => {
       await gridRows(page).filter({ hasText: 'AAA' }).click();
@@ -210,7 +166,7 @@ test.describe('Query grid', () => {
   });
 
   test('#220 Highlight mode of selected features', async ({ page }) => {
-    await activateDemoLayer(page);
+    await activateDemoLayers(page, SEED_LAYERS);
 
     await test.step('1. Query several layers, the results are in the grid', async () => {
       await querySeedPoint(page);

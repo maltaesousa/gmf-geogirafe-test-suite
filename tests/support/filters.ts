@@ -1,60 +1,21 @@
-import { BrowserContext, expect, Locator, Page, test } from '@playwright/test';
-import { activateDemoLayers } from './demo';
-import { clickOnMap, DEMO, findTreeItems, patchConfig, patchThemes } from './helpers';
+import { BrowserContext, expect, Locator, Page } from '@playwright/test';
+import { clickOnMap, DEMO, openPanel, patchConfig, patchTreeItem, treeItem } from './helpers';
+import { selectedFeatures } from './query';
 
-export const POINT_LAYER = 'demo01_edit_point';
 export const STATE_VALUES = ['CLOSED', 'OPEN', 'UNKNOWN'];
 
-/** Simulates the GMF admin config of DEMO.layer */
-export async function simulateFilterConfiguration(
-  context: BrowserContext,
-  options: { enumeratedState?: boolean; detailsAlias?: string } = {}
-) {
-  test.info().annotations.push({
-    type: 'simulated configuration',
-    description:
-      `GeoMapFish layer ${DEMO.layer}` +
-      (options.enumeratedState ? ', metadata enumeratedAttributes=state' : '') +
-      (options.detailsAlias ? `, alias "${options.detailsAlias}" of details` : '')
+/** The GMF values service only works with editable layers, so mock it */
+export async function simulateEnumeratedState(context: BrowserContext) {
+  await patchTreeItem(context, DEMO.layer, { metadata: { enumeratedAttributes: ['state'] } });
+  await patchConfig(context, (config) => {
+    config.filtering = {
+      ...config.filtering,
+      gmfLayerMetadataUrl: `${new URL(config.themes.url).origin}/layers/###LAYERNAME###/values/###ATTRIBUTENAME###`
+    };
   });
-  await patchThemes(context, (themes) => {
-    if (options.enumeratedState) {
-      for (const layer of findTreeItems(themes, DEMO.layer)) {
-        layer.metadata.enumeratedAttributes = ['state'];
-      }
-    }
-    if (options.detailsAlias) {
-      themes.ogcServers.qgisserver.attributes[POINT_LAYER].details.alias = options.detailsAlias;
-    }
-  });
-  if (options.enumeratedState) {
-    // The GMF values service only works with editable layers, so mock it
-    test.info().annotations.push({
-      type: 'simulated data',
-      description: `filtering.gmfLayerMetadataUrl configured, values of state = ${STATE_VALUES.join(', ')}`
-    });
-    await patchConfig(context, (config) => {
-      config.filtering = {
-        ...config.filtering,
-        gmfLayerMetadataUrl: `${new URL(config.themes.url).origin}/layers/###LAYERNAME###/values/###ATTRIBUTENAME###`
-      };
-    });
-    await context.route(`**/layers/${POINT_LAYER}/values/state`, (route) =>
-      route.fulfill({ json: { items: STATE_VALUES.map((value) => ({ value })) } })
-    );
-  }
-}
-
-export async function activateDemoLayer(page: Page) {
-  await activateDemoLayers(page);
-  await expect
-    .poll(() =>
-      page.evaluate(
-        (name) => (document as any).geogirafe.context.layerManager.getTreeItemByLayerName(name)?.activeState,
-        DEMO.layer
-      )
-    )
-    .toBe('on');
+  await context.route(`**/layers/${DEMO.layer}/values/state`, (route) =>
+    route.fulfill({ json: { items: STATE_VALUES.map((value) => ({ value })) } })
+  );
 }
 
 export function filterPanel(page: Page): Locator {
@@ -62,7 +23,7 @@ export function filterPanel(page: Page): Locator {
 }
 
 export async function openFilterOnDemoLayer(page: Page) {
-  await page.locator('button[tip="advanced-filter-panel"]').first().click();
+  await openPanel(page, 'advanced-filter-panel');
   const panel = filterPanel(page);
   await panel.locator('select[id^="layer-select-"]').first().selectOption({ label: `${DEMO.group} - ${DEMO.layer}` });
   await expect(lastCondition(page).locator('select[id^="attribute-select-"] option').nth(1)).toBeAttached();
@@ -116,32 +77,25 @@ export function squareAround(center: [number, number], halfSize: number): [numbe
   ];
 }
 
-/** Returns the 'details' of the queried features */
+/** Returns the 'details' of the queried features. Compared to the response: a late result isn't an empty one */
 export async function queryDetailsAt(page: Page, coordinate: [number, number]): Promise<string[]> {
-  await page.evaluate(() => {
-    (document as any).geogirafe.state.selection.selectedFeatures = [];
-  });
-  const response = page.waitForResponse(
-    (r) => r.request().method() === 'POST' && (r.request().postData() ?? '').includes('GetFeature')
-  );
-  await clickOnMap(page, coordinate);
-  await response;
-  const details = () =>
-    page.evaluate(() =>
-      ((document as any).geogirafe.state.selection.selectedFeatures ?? []).map((f: any) => f.get('details') as string)
-    );
-  // The selection is set after parsing and may stay empty (all filtered out)
-  await expect
-    .poll(async () => (await details()).length, { timeout: 5_000 })
-    .toBeGreaterThan(0)
-    .catch(() => undefined);
-  return details();
+  await page.evaluate(() => ((document as any).geogirafe.state.selection.selectedFeatures = []));
+  let gml = '';
+  // A click before the layer metadata is loaded is lost
+  await expect(async () => {
+    const response = page.waitForResponse((r) => !!r.request().postData()?.includes('GetFeature'), { timeout: 8_000 });
+    await clickOnMap(page, coordinate);
+    gml = await (await response).text();
+  }).toPass({ timeout: 30_000 });
+  const details = [...gml.matchAll(/<(?:\w+:)?details>([^<]*)/g)].map((match) => match[1]);
+  await expect.poll(async () => (await selectedFeatures(page)).map((f) => f.properties.details)).toEqual(details);
+  return details;
 }
 
 /** Simple filter of the layertree */
-export async function filterFromTree(page: Page, attribute: string, operator: string, value: string) {
-  await page.locator(`girafe-tree-view span[i18n="${DEMO.layer}"]`).first().hover();
-  await page.locator('girafe-tree-view button[tip="Filter layer"]').first().click();
+export async function filterFromTree(page: Page, attribute: string, operator: string, value: string, layer = DEMO.layer) {
+  await treeItem(page, layer).hover();
+  await page.locator('girafe-tree-view button[tip="Filter layer"]:visible').first().click();
   const builder = page.locator('[data-tippy-root]').filter({ has: page.locator('select#attribute') }).first();
   await builder.locator('select#attribute').selectOption(attribute);
   await builder.locator('select#operator').selectOption(operator);

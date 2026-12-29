@@ -1,20 +1,19 @@
-import { test, expect } from './support/fixtures';
+import { BrowserContext, Page } from '@playwright/test';
+import { test, expect, openApp } from './support/fixtures';
 import { baseURL } from '../playwright.config';
-import { centerMap, DEMO, findTreeItems, getView, patchConfig, patchThemes, waitForMapRendered, waitForApp } from './support/helpers';
+import { centerMap, DEMO, getView, patchConfig, patchTreeItem, waitForApp, waitForMapRendered } from './support/helpers';
 import {
   activateLayer,
-  basicAuthInBrowser,
-  chooseTheme,
-  createCustomTheme,
-  openThemeSelector,
-  annotateSimulation,
   answerConfirm,
+  chooseTheme,
   clickTreeButton,
+  createCustomTheme,
   deactivateLayer,
+  displayedThemes,
   expandGroup,
   layerState,
-  reloadApp,
-  setMetadata,
+  openThemeSelector,
+  themeCard,
   treeButton,
   treeElement,
   treeNames,
@@ -28,15 +27,21 @@ const DETAIL_RESOLUTION = 1;
 const MAX_RESOLUTION = 2;
 
 /** Activating a layer can already expand its legend */
-async function showLegend(page: import('@playwright/test').Page, name: string) {
+async function showLegend(page: Page, name: string) {
   if (!(await layerState<boolean>(page, name, 'isLegendExpanded'))) {
     await clickTreeButton(page, name, 'Toggle legend');
   }
   await expect.poll(() => layerState(page, name, 'isLegendExpanded')).toBe(true);
 }
 
-const legendInput = (page: import('@playwright/test').Page, name: string) =>
+const legendInput = (page: Page, name: string) =>
   treeElement(page, name).locator(':scope > #container > div.legend img.legend-img').first();
+
+/** With several themes in the layertree */
+async function openAppInAddMode(context: BrowserContext) {
+  await patchConfig(context, { themes: { selectionMode: 'add' } });
+  return openApp(context);
+}
 
 test.describe('Layertree', () => {
   test('#92 Layer with errors shows an error icon', async ({ page, context }) => {
@@ -53,12 +58,9 @@ test.describe('Layertree', () => {
     });
   });
 
-  test('#93 WMS (not mixed): select / deselect a layer', async ({ page, context }) => {
-    await patchThemes(context, (themes) =>
-      setMetadata(themes, DEMO.layer, { iconUrl: `${baseURL}static-frontend/favicon.ico` }, findTreeItems)
-    );
-    annotateSimulation(`iconUrl metadata added on ${DEMO.layer}`);
-    await reloadApp(page);
+  test('#93 WMS (not mixed): select / deselect a layer', async ({ context }) => {
+    await patchTreeItem(context, DEMO.layer, { metadata: { iconUrl: `${baseURL}static-frontend/favicon.ico` } });
+    const page = await openApp(context);
     await expandGroup(page, DEMO.group);
 
     await test.step('Select the layer: it appears on the map', async () => {
@@ -77,14 +79,9 @@ test.describe('Layertree', () => {
     });
   });
 
-  test('#94 Zoom to visible level button', async ({ page, context }) => {
-    await patchThemes(context, (themes) => {
-      for (const item of findTreeItems(themes, DEMO.layer)) {
-        item.maxResolutionHint = MAX_RESOLUTION;
-      }
-    });
-    annotateSimulation(`maxResolutionHint ${MAX_RESOLUTION} on ${DEMO.layer}`);
-    await reloadApp(page);
+  test('#94 Zoom to visible level button', async ({ context }) => {
+    await patchTreeItem(context, DEMO.layer, { maxResolutionHint: MAX_RESOLUTION });
+    const page = await openApp(context);
     await expandGroup(page, DEMO.group);
     await activateLayer(page, DEMO.layer);
     const zoomButton = treeButton(page, DEMO.layer, 'Zoom to visible resolution');
@@ -102,16 +99,7 @@ test.describe('Layertree', () => {
 
   test.describe('with legends', () => {
     test.beforeEach(async ({ context }) => {
-      await patchThemes(context, (themes) => {
-        setMetadata(themes, DEMO.layer, { legend: true }, findTreeItems);
-        for (const item of findTreeItems(themes, DEMO.layer)) {
-          item.maxResolutionHint = MAX_RESOLUTION;
-        }
-      });
-      annotateSimulation(`legend metadata and maxResolutionHint ${MAX_RESOLUTION} on ${DEMO.layer}`);
-    });
-    test.beforeEach(async ({ page }) => {
-      await reloadApp(page);
+      await patchTreeItem(context, DEMO.layer, { metadata: { legend: true }, maxResolutionHint: MAX_RESOLUTION });
     });
 
     test('#95 Button to hide / show all the legends', async ({ page }) => {
@@ -255,12 +243,9 @@ test.describe('Layertree', () => {
     });
   });
 
-  test('#100 Legend displayed per default and layers activated per default', async ({ page, context }) => {
-    await patchThemes(context, (themes) =>
-      setMetadata(themes, DEMO.layer, { legend: true, isLegendExpanded: true, isChecked: true }, findTreeItems)
-    );
-    annotateSimulation(`legend, isLegendExpanded and isChecked metadata on ${DEMO.layer}`);
-    await reloadApp(page);
+  test('#100 Legend displayed per default and layers activated per default', async ({ context }) => {
+    await patchTreeItem(context, DEMO.layer, { metadata: { legend: true, isLegendExpanded: true, isChecked: true } });
+    const page = await openApp(context);
     await centerMap(page, DEMO.seedPoint, DETAIL_RESOLUTION);
 
     await test.step('Open another theme: the layer is activated per default', async () => {
@@ -327,10 +312,8 @@ test.describe('Layertree', () => {
     });
   });
 
-  test('#107 Theme selection in additive mode with info to user', async ({ page, context }) => {
-    await patchConfig(context, (config) => (config.themes.selectionMode = 'add'));
-    annotateSimulation('themes.selectionMode = "add"');
-    await reloadApp(page);
+  test('#107 Theme selection in additive mode with info to user', async ({ context }) => {
+    const page = await openAppInAddMode(context);
 
     await test.step('Select another theme: it is added and the previous one stays', async () => {
       await chooseTheme(page, 'demo_bis');
@@ -344,15 +327,13 @@ test.describe('Layertree', () => {
       await chooseTheme(page, DEMO.theme);
       await expect(header).toHaveClass(/highlight/);
       await expect(header).toHaveCSS('animation-name', 'headerFade');
-      await expect(header).not.toHaveClass(/highlight/, { timeout: 10_000 });
-      expect((await treeNames(page)).filter((n) => n === DEMO.theme)).toHaveLength(1);
+      await expect(header).not.toHaveClass(/highlight/);
+      expect((await displayedThemes(page)).filter((name) => name === DEMO.theme)).toHaveLength(1);
     });
   });
 
-  test('#108 Clear all layers', async ({ page, context }) => {
-    await patchConfig(context, (config) => (config.themes.selectionMode = 'add'));
-    annotateSimulation('themes.selectionMode = "add", to have several themes in the layertree');
-    await reloadApp(page);
+  test('#108 Clear all layers', async ({ context }) => {
+    const page = await openAppInAddMode(context);
 
     await test.step('Get a few themes in the layer tree', async () => {
       await chooseTheme(page, 'demo_bis');
@@ -370,11 +351,10 @@ test.describe('Layertree', () => {
     });
   });
 
-  test('#109 Pre-defined opacity on a group is dispatched to the children', async ({ page, context }) => {
-    await patchThemes(context, (themes) => setMetadata(themes, DEMO.group, { opacity: 0.5 }, findTreeItems));
-    annotateSimulation(`opacity metadata 0.5 on ${DEMO.group}`);
-    await reloadApp(page);
-    await treeElement(page, DEMO.group).locator(':scope > #container > header button[tip="Activate / Deactivate"]').first().click();
+  test('#109 Pre-defined opacity on a group is dispatched to the children', async ({ context }) => {
+    await patchTreeItem(context, DEMO.group, { metadata: { opacity: 0.5 } });
+    const page = await openApp(context);
+    await treeButton(page, DEMO.group, 'Activate / Deactivate').click();
     await expect.poll(() => layerState(page, DEMO.group, 'activeState')).toBe('on');
 
     await test.step('The opacity slider of the group is different than 1', async () => {
@@ -390,12 +370,11 @@ test.describe('Layertree', () => {
     });
   });
 
-  test('#110 / #250 Metadata window of a layer', async ({ page, context }) => {
+  test('#110 / #250 Metadata window of a layer', async ({ context }) => {
     const title = 'Layer metadata';
-    await patchThemes(context, (themes) => setMetadata(themes, DEMO.layer, { metadataUrl: 'https://example.com/' }, findTreeItems));
-    await patchConfig(context, (config) => (config.infoWindow = { ...(config.infoWindow ?? {}), defaultMetadataTitle: title }));
-    annotateSimulation(`metadataUrl metadata on ${DEMO.layer}, infoWindow.defaultMetadataTitle in the configuration`);
-    await reloadApp(page);
+    await patchTreeItem(context, DEMO.layer, { metadata: { metadataUrl: 'https://example.com/' } });
+    await patchConfig(context, { infoWindow: { defaultMetadataTitle: title } });
+    const page = await openApp(context);
     await expandGroup(page, DEMO.group);
 
     await test.step('Click on the info button of the layer: a window opens on the metadata URL', async () => {
@@ -409,10 +388,9 @@ test.describe('Layertree', () => {
     });
   });
 
-  test('#115 Toggle all legends and expand / collapse all', async ({ page, context }) => {
-    await patchThemes(context, (themes) => setMetadata(themes, DEMO.layer, { legend: true }, findTreeItems));
-    annotateSimulation(`legend metadata on ${DEMO.layer}`);
-    await reloadApp(page);
+  test('#115 Toggle all legends and expand / collapse all', async ({ context }) => {
+    await patchTreeItem(context, DEMO.layer, { metadata: { legend: true } });
+    const page = await openApp(context);
     await centerMap(page, DEMO.seedPoint, DETAIL_RESOLUTION);
 
     await test.step('The button to expand all the layers is working', async () => {
@@ -485,7 +463,7 @@ test.describe('Layertree', () => {
     });
 
     await test.step('Add a theme to favorites: it is listed in the Favorites tab', async () => {
-      await selector.locator('.theme-card').filter({ has: page.locator('span.theme-name[i18n="demo_bis"]') }).locator('img.theme-favorite').click();
+      await themeCard(page, 'demo_bis').locator('img.theme-favorite').click();
       await selector.locator('#choose-themes-type-favorites').click();
       await expect(selector.locator('.theme-card span.theme-name')).toHaveText(['demo_bis']);
     });
@@ -503,21 +481,14 @@ test.describe('Layertree', () => {
     await test.step('In "replace" mode, select a theme: it is highlighted in the theme selector', async () => {
       await chooseTheme(page, 'demo_bis');
       await openThemeSelector(page);
-      const card = (name: string) =>
-        page.locator('girafe-theme-select .theme-card').filter({ has: page.locator(`span.theme-name[i18n="${name}"]`) });
-      await expect(card('demo_bis')).toHaveClass(/selected/);
-      await expect(card(DEMO.theme)).not.toHaveClass(/selected/);
+      await expect(themeCard(page, 'demo_bis')).toHaveClass(/selected/);
+      await expect(themeCard(page, DEMO.theme)).not.toHaveClass(/selected/);
     });
   });
 
-  test('#236 Active theme highlighting in "add" mode', async ({ page, context }) => {
-    await patchConfig(context, (config) => (config.themes.selectionMode = 'add'));
-    annotateSimulation('themes.selectionMode = "add"');
-    await reloadApp(page);
-
-    const card = page
-      .locator('girafe-theme-select .theme-card')
-      .filter({ has: page.locator('span.theme-name[i18n="demo_bis"]') });
+  test('#236 Active theme highlighting in "add" mode', async ({ context }) => {
+    const page = await openAppInAddMode(context);
+    const card = themeCard(page, 'demo_bis');
 
     await test.step('In "add" mode, a theme missing from the layertree is not highlighted', async () => {
       await openThemeSelector(page);
@@ -550,7 +521,7 @@ test.describe('Layertree', () => {
     });
 
     await test.step('Query the layer: the feature of the second project is returned', async () => {
-      await queryAt(page, DEMO.seedPoint);
+      await queryAt(page, DEMO.seedPoint, 1);
       expect((await selectedFeatures(page)).map((f) => f.properties.parent_name)).toContain(DEMO.parentName);
     });
   });
@@ -560,10 +531,6 @@ test.describe('Layertree (logged in)', () => {
   // Same non-mixed group as DEMO.layer
   const LINE = DEMO.layers[1];
   test.use({ loggedIn: true });
-  test.beforeEach(async ({ context, page }) => {
-    await basicAuthInBrowser(context, baseURL);
-    await reloadApp(page);
-  });
 
   test('#97 Restricted layers have a locker icon', async ({ page }) => {
     await expandGroup(page, DEMO.mixedGroup);

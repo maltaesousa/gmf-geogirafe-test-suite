@@ -1,5 +1,5 @@
 import { BrowserContext, expect, Locator, Page, test } from '@playwright/test';
-import { patchConfig } from './helpers';
+import { patchJsonResponse } from './helpers';
 
 export function searchInput(page: Page): Locator {
   return page.locator('girafe-search input#search');
@@ -45,27 +45,11 @@ export async function searchResultLayer(page: Page) {
   });
 }
 
-/** Depth first */
-export async function layerTreeNames(page: Page): Promise<{ name: string; active: string; depth: number }[]> {
-  return page.evaluate(() => {
-    const result: { name: string; active: string; depth: number }[] = [];
-    const walk = (layers: any[], depth: number) => {
-      for (const layer of layers ?? []) {
-        result.push({ name: layer.name, active: layer.activeState, depth });
-        walk(layer.children, depth + 1);
-      }
-    };
-    walk((document as any).geogirafe.state.layers.layersList, 0);
-    return result;
-  });
-}
-
-/** The demo data has no add_layer search entry, so inject one */
-export async function addLayerSearchResult(context: BrowserContext, label: string, layerName: string) {
-  await context.route('**/search?*', async (route) => {
-    const url = new URL(route.request().url());
-    const response = await route.fetch();
-    const json = await response.json();
+/** The demo data has no add_layer search entry, so inject one: returns its label */
+export async function addLayerSearchResult(context: BrowserContext, layerName: string): Promise<string> {
+  const label = `Layer ${layerName}`;
+  test.info().annotations.push({ type: 'simulated', description: `Search entry "${label}" (add_layer without geometry)` });
+  await patchJsonResponse(context, '**/search?*', (json, url) => {
     const term = (url.searchParams.get('query') ?? '').toLowerCase();
     if (label.toLowerCase().startsWith(term.slice(0, 3))) {
       json.features.unshift({
@@ -75,51 +59,6 @@ export async function addLayerSearchResult(context: BrowserContext, label: strin
         properties: { label, layer_name: 'layers', actions: [{ action: 'add_layer', data: layerName }] }
       });
     }
-    await route.fulfill({ response, json });
   });
-}
-
-export async function displayedThemes(page: Page): Promise<string[]> {
-  return page.locator('girafe-tree-view-theme > #container > header span.gg-tree-label').allInnerTexts();
-}
-
-/** Needed to display results with a marker */
-export async function enableObjectPreview(context: BrowserContext) {
-  test.info().annotations.push({ type: 'configuration', description: 'search.objectPreview = true (as on the production instance)' });
-  await patchConfig(context, (config) => {
-    config.search.objectPreview = true;
-  });
-}
-
-/** A layer can be in several themes */
-export async function layerStateInTheme(page: Page, themeName: string, layerName: string): Promise<string | undefined> {
-  return page.evaluate(
-    ([theme, layer]) => {
-      const find = (items: any[], name: string): any => {
-        for (const item of items ?? []) {
-          if (item.name === name) {
-            return item;
-          }
-          const child = find(item.children, name);
-          if (child) {
-            return child;
-          }
-        }
-        return undefined;
-      };
-      const themeLayer = find((document as any).geogirafe.state.layers.layersList, theme);
-      return find(themeLayer?.children, layer)?.activeState as string | undefined;
-    },
-    [themeName, layerName]
-  );
-}
-
-/** App requests aren't authenticated with BASICAUTH: fetch /themes from Playwright to get the private layer */
-export async function loadThemesWithCredentials(context: BrowserContext) {
-  test.info().annotations.push({ type: 'workaround', description: '/themes loaded with the basic auth credentials of the admin' });
-  await patchConfig(context, () => undefined);
-  await context.route('**/themes?*', async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({ response });
-  });
+  return label;
 }

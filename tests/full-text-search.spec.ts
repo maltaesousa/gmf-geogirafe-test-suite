@@ -1,32 +1,18 @@
-import { test, expect } from './support/fixtures';
-import { DEMO, getView, patchConfig, selectTheme, waitForApp } from './support/helpers';
-import {
-  addLayerSearchResult,
-  loadThemesWithCredentials,
-  displayedThemes,
-  enableObjectPreview,
-  layerStateInTheme,
-  layerTreeNames,
-  search,
-  searchInput,
-  searchResult,
-  searchResultLayer,
-  searchResults
-} from './support/search';
+import { test, expect, openApp } from './support/fixtures';
+import { DEMO, getView, patchConfig, setLanguage, waitForMapRendered } from './support/helpers';
+import { chooseTheme, displayedThemes, layerStates, removeAllLayers, treeNames } from './support/layertree';
+import { addLayerSearchResult, search, searchInput, searchResult, searchResultLayer, searchResults } from './support/search';
 
 /** Search entry without geometry; only in the demo theme, not demo_bis */
 const SEARCHED_LAYER = DEMO.mapserverLayer;
 
-async function removeAllLayers(page: import('@playwright/test').Page) {
-  await page.locator('girafe-tree-view button[tip="Remove all layers"]').click();
-  await expect.poll(async () => (await layerTreeNames(page)).length).toBe(0);
-}
+/** Needed to display results with a marker, as on the production instance */
+const OBJECT_PREVIEW = { search: { objectPreview: true } };
 
 test.describe('Full-text search', () => {
-  test('#83 Search field result with coordinates', async ({ page, context }) => {
-    await enableObjectPreview(context);
-    await page.reload();
-    await waitForApp(page);
+  test('#83 Search field result with coordinates', async ({ context }) => {
+    await patchConfig(context, OBJECT_PREVIEW);
+    const page = await openApp(context);
     const centers: Record<string, number[]> = {};
     for (const term of ['47 7', '7 47', '2600000 1200000', '46.5 6.5']) {
       await test.step(`"${term}" gives one result`, async () => {
@@ -55,10 +41,9 @@ test.describe('Full-text search', () => {
     });
   });
 
-  test('#84 Color of search result', async ({ page, context }) => {
-    await enableObjectPreview(context);
-    await page.reload();
-    await waitForApp(page);
+  test('#84 Color of search result', async ({ context }) => {
+    await patchConfig(context, OBJECT_PREVIEW);
+    const page = await openApp(context);
     await test.step('Enter a query in the search field and select a result', async () => {
       await search(page, 'Parent');
       await searchResult(page, DEMO.parentName).click();
@@ -97,27 +82,22 @@ test.describe('Full-text search', () => {
     });
   });
 
-  test('#86 Search for a layer, it is added to the top of the layertree', async ({ page, context }) => {
-    test.info().annotations.push({
-      type: 'simulated data',
-      description: `Search entry "Layer ${SEARCHED_LAYER}" (add_layer without geometry) added to the search responses`
-    });
-    await addLayerSearchResult(context, `Layer ${SEARCHED_LAYER}`, SEARCHED_LAYER);
-    await page.reload();
-    await waitForApp(page);
+  test('#86 Search for a layer, it is added to the top of the layertree', async ({ context }) => {
+    const label = await addLayerSearchResult(context, SEARCHED_LAYER);
+    const page = await openApp(context);
 
     await test.step('Load another theme, without the layer', async () => {
       await removeAllLayers(page);
-      await selectTheme(page, 'demo_bis');
+      await chooseTheme(page, 'demo_bis');
       await expect(page.locator('girafe-tree-view-theme span[i18n="demo_bis"]')).toBeVisible();
     });
     await test.step('Search the layer and select it', async () => {
       await search(page, 'Layer');
-      await searchResult(page, `Layer ${SEARCHED_LAYER}`).click();
+      await searchResult(page, label).click();
     });
     await test.step('The layer is at the top of the layertree and active', async () => {
-      await expect.poll(async () => displayedThemes(page)).toEqual([DEMO.theme, 'demo_bis']);
-      await expect.poll(async () => layerStateInTheme(page, DEMO.theme, SEARCHED_LAYER)).toBe('on');
+      await expect.poll(() => displayedThemes(page)).toEqual([DEMO.theme, 'demo_bis']);
+      expect((await layerStates(page))[`${DEMO.theme}/${DEMO.mixedGroup}/${SEARCHED_LAYER}`]).toBe('on');
     });
   });
 
@@ -147,11 +127,7 @@ test.describe('Full-text search', () => {
 
   test.describe('with object and layer preview', () => {
     test.beforeEach(async ({ context }) => {
-      test.info().annotations.push({ type: 'configuration', description: 'search.objectPreview and search.layerPreview = true' });
-      await patchConfig(context, (config) => {
-        config.search.objectPreview = true;
-        config.search.layerPreview = true;
-      });
+      await patchConfig(context, { search: { objectPreview: true, layerPreview: true } });
     });
 
     test('#88 Preview layer on hover over a search result', async ({ page }) => {
@@ -163,25 +139,20 @@ test.describe('Full-text search', () => {
         // Its search entry has the action add_layer demo06_edit_parent
         await searchResult(page, DEMO.parentName).hover();
         await expect.poll(async () => (await searchResultLayer(page))?.count).toBe(1);
-        await expect.poll(async () => (await layerTreeNames(page)).map((l) => l.name)).toContain(DEMO.parentLayer);
+        await expect.poll(() => treeNames(page)).toContain(DEMO.parentLayer);
       });
       await test.step('Leave the result: the preview is removed', async () => {
         await page.locator('girafe-map-2d').first().hover();
         await expect.poll(async () => (await searchResultLayer(page))?.count).toBe(0);
-        await expect.poll(async () => (await layerTreeNames(page)).map((l) => l.name)).not.toContain(DEMO.parentLayer);
+        await expect.poll(() => treeNames(page)).not.toContain(DEMO.parentLayer);
       });
     });
   });
 
   test.describe('with search filter shortcuts and examples', () => {
     test.beforeEach(async ({ context }) => {
-      test.info().annotations.push({
-        type: 'configuration',
-        description: `search.filterShortcuts = {thm: [themes]}, search.filterExamples = {${DEMO.group}: ${DEMO.parentName}}`
-      });
-      await patchConfig(context, (config) => {
-        config.search.filterShortcuts = { thm: ['themes'] };
-        config.search.filterExamples = { [DEMO.group]: DEMO.parentName };
+      await patchConfig(context, {
+        search: { filterShortcuts: { thm: ['themes'] }, filterExamples: { [DEMO.group]: DEMO.parentName } }
       });
     });
 
@@ -231,55 +202,45 @@ test.describe('Full-text search', () => {
     });
   });
 
-  test.describe('logged in, the demo theme has the private layer', () => {
-    test.use({ loggedIn: true });
-    test.beforeEach(async ({ context }) => {
-      await loadThemesWithCredentials(context);
-    });
-  test('#205 Add a full theme from the search', async ({ page, context }) => {
-    test.info().annotations.push({
-      type: 'simulated data',
-      description: `Search entry "Layer ${SEARCHED_LAYER}" (add_layer without geometry) added to the search responses`
-    });
-    await addLayerSearchResult(context, `Layer ${SEARCHED_LAYER}`, SEARCHED_LAYER);
-    await page.reload();
-    await waitForApp(page);
+  // Logged in: the demo theme has the private layer
+  test('#205 Add a full theme from the search', async ({ context }) => {
+    const label = await addLayerSearchResult(context, SEARCHED_LAYER);
+    const page = await openApp(context, { loggedIn: true });
 
     await test.step('Search a layer of a theme: a button allows to add the full theme', async () => {
       await search(page, 'Layer');
-      await searchResult(page, `Layer ${SEARCHED_LAYER}`).hover();
+      await searchResult(page, label).hover();
       await expect(
-        page.locator('girafe-search .result').filter({ hasText: `Layer ${SEARCHED_LAYER}` }).locator('button.addFullTree')
+        page.locator('girafe-search .result').filter({ hasText: label }).locator('button.addFullTree')
       ).toBeVisible();
     });
     await test.step('Add only one layer of the theme: the theme shows that it is incomplete', async () => {
       await removeAllLayers(page);
       await search(page, 'Layer');
-      await searchResult(page, `Layer ${SEARCHED_LAYER}`).click();
-      await expect.poll(async () => (await layerTreeNames(page)).map((l) => l.name)).toContain(SEARCHED_LAYER);
+      await searchResult(page, label).click();
+      await expect.poll(() => treeNames(page)).toContain(SEARCHED_LAYER);
       await expect(page.locator('girafe-tree-view-theme button[tip="Complete the theme"]')).toBeVisible();
     });
     await test.step('Click this button: the missing layers are added, deactivated', async () => {
       await page.locator('girafe-tree-view-theme button[tip="Complete the theme"]').click();
       await expect(page.locator('girafe-tree-view-theme button[tip="Complete the theme"]')).toBeHidden();
-      await expect.poll(async () => (await layerTreeNames(page)).find((l) => l.name === DEMO.privateLayer)).toBeTruthy();
+      await expect.poll(() => treeNames(page)).toContain(DEMO.privateLayer);
     });
     await test.step('Select a theme from the search, then select it again: it is replaced, not duplicated', async () => {
       await search(page, 'Theme demo');
       await searchResult(page, 'Theme demo_bis').click();
-      await expect.poll(async () => displayedThemes(page)).toContain('demo_bis');
+      await expect.poll(() => displayedThemes(page)).toContain('demo_bis');
       await search(page, 'Theme demo');
       await searchResult(page, 'Theme demo_bis').click();
-      await page.waitForTimeout(500);
+      await expect(page.locator('girafe-search #results')).toBeHidden();
+      await waitForMapRendered(page);
       expect((await displayedThemes(page)).filter((name) => name === 'demo_bis')).toHaveLength(1);
-      expect(await layerStateInTheme(page, 'demo_bis', DEMO.layer)).toBeDefined();
+      expect(await treeNames(page)).toContain(DEMO.layer);
     });
-  });
   });
 
   test.describe('with the GeoAdmin search provider', () => {
     test.beforeEach(async ({ context }) => {
-      test.info().annotations.push({ type: 'configuration', description: 'geoadminch search provider added' });
       await patchConfig(context, (config) => {
         config.search.providers.push({ type: 'geoadminch', providerName: 'GeoAdmin' });
       });
@@ -316,10 +277,9 @@ test.describe('Full-text search', () => {
     await test.step('In French, the tooltip is translated', async () => {
       await searchInput(page).fill('');
       await page.locator('girafe-map-2d').first().hover();
-      await page.evaluate(() => {
-        (document as any).geogirafe.state.language = 'fr';
-      });
-      await page.waitForTimeout(500);
+      await setLanguage(page, 'fr');
+      // The translations are loaded asynchronously
+      await expect(searchInput(page)).toHaveAttribute('placeholder', 'Rechercher...');
       await searchInput(page).hover();
       await expect(tooltip).toHaveText(/Rechercher un lieu, une adresse, une carte ou une donnée géographique\./);
     });

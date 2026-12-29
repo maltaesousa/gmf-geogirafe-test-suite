@@ -1,6 +1,6 @@
 import { Page } from '@playwright/test';
-import { test, expect } from './support/fixtures';
-import { DEMO, centerMap, getView, mapScreenshot, expectImagesToDiffer, treeItem, waitForMapRendered, waitForApp } from './support/helpers';
+import { test, expect, openApp } from './support/fixtures';
+import { DEMO, centerMap, getView, mapScreenshot, expectImagesToDiffer, openPanel, treeItem, waitForMapRendered, waitForApp } from './support/helpers';
 import { dragOnMap, pickColor } from './support/drawing';
 import { expandGroup } from './support/layertree';
 
@@ -83,7 +83,7 @@ test.describe('Navigation', () => {
 
   test('#125 Crosshair colored with the selection stroke color of the settings', async ({ page }) => {
     await test.step('In the settings, set the selection stroke color to blue', async () => {
-      await page.locator('button[tip="user-preferences-panel"]').click();
+      await openPanel(page, 'user-preferences-panel');
       await pickColor(page, 'girafe-user-preferences', 'selectStrokeColor', '#0000ff');
       await expect
         .poll(() => page.evaluate(() => (document as any).geogirafe.context.configManager.Config.selection.defaultStrokeColor))
@@ -114,10 +114,7 @@ test.describe('Navigation', () => {
     });
 
     await test.step('Open the bookmark in a new tab: the same view is restored', async () => {
-      const other = await context.newPage();
-      await other.goto(bookmarkUrl);
-      await waitForApp(other);
-      await waitForMapRendered(other);
+      const other = await openApp(context, { path: bookmarkUrl });
       await expect
         .poll(async () => {
           const view = await getView(other);

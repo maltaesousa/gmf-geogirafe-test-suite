@@ -1,40 +1,32 @@
-import { APIRequestContext, BrowserContext, expect, Page } from '@playwright/test';
-import { baseURL } from '../../playwright.config';
-import { activateDemoLayers } from './demo';
+import { BrowserContext, expect, Page } from '@playwright/test';
 import { centerMap, clickOnMap, DEMO, mapCoordinateToPagePixel, patchConfig } from './helpers';
-
-export async function activateDemoLayer(page: Page, overlapping?: string[]) {
-  await activateDemoLayers(page, overlapping);
-}
 
 export type SelectedFeature = { id: string; properties: Record<string, unknown> };
 
 export async function selectedFeatures(page: Page): Promise<SelectedFeature[]> {
   return page.evaluate(() =>
     (document as any).geogirafe.state.selection.selectedFeatures.map((f: any) => {
-      const { geometry: _g, geom: _ge, ...properties } = f.getProperties();
+      const { geometry: _g, geom: _ge, boundedBy: _b, ...properties } = f.getProperties();
       return { id: `${f.getId()}`, properties };
     })
   );
 }
 
 /** Retried; each click waits for its result, else a late result resets the window */
-export async function queryAt(page: Page, coordinate: [number, number], resolution = 2, expectedCount?: number) {
+export async function queryAt(page: Page, coordinate: [number, number], expectedCount: number, resolution = 2) {
   await centerMap(page, coordinate, resolution);
   await expect(async () => {
     await clickOnMap(page, coordinate);
-    const count = expect.poll(async () => (await selectedFeatures(page)).length, { timeout: 8_000 });
-    if (expectedCount === undefined) {
-      await count.toBeGreaterThan(0);
-    } else {
-      await count.toBe(expectedCount);
-    }
+    await expect.poll(async () => (await selectedFeatures(page)).length, { timeout: 8_000 }).toBe(expectedCount);
   }).toPass({ timeout: 30_000 });
 }
 
-/** Returns the point and its parent polygon */
+/** Layers with a feature at the seed point */
+export const SEED_LAYERS = [DEMO.layer, DEMO.parentLayer];
+
+/** With the SEED_LAYERS active: returns the point and its parent polygon */
 export async function querySeedPoint(page: Page) {
-  await queryAt(page, DEMO.seedPoint, 2, 2);
+  await queryAt(page, DEMO.seedPoint, SEED_LAYERS.length);
 }
 
 export function selectionWindow(page: Page) {
@@ -46,9 +38,7 @@ export function selectionGrid(page: Page) {
 }
 
 export async function useSelectionGrid(context: BrowserContext) {
-  await patchConfig(context, (config) => {
-    config.interface = { ...(config.interface ?? {}), defaultSelectionComponent: 'grid' };
-  });
+  await patchConfig(context, { interface: { defaultSelectionComponent: 'grid' } });
 }
 
 export async function drawSelectionRectangle(page: Page, min: [number, number], max: [number, number]) {
@@ -72,32 +62,4 @@ export async function styledSelectedFeatureIds(page: Page): Promise<string[]> {
       .filter((f: any) => styleFunction(f, 1))
       .map((f: any) => `${f.getId()}`);
   });
-}
-
-export async function adminRequest(playwright: { request: { newContext: (options: any) => Promise<APIRequestContext> } }) {
-  return playwright.request.newContext({
-    baseURL,
-    ignoreHTTPSErrors: true,
-    extraHTTPHeaders: { Authorization: `Basic ${Buffer.from('admin:admin').toString('base64')}` }
-  });
-}
-
-export async function setLanguage(page: Page, language: string) {
-  await page.evaluate((l) => ((document as any).geogirafe.state.language = l), language);
-}
-
-/** The OL DragAndDrop interaction listens on the viewport */
-export async function dropFileOnMapViewport(page: Page, fileName: string, mimeType: string, content: string) {
-  const dataTransfer = await page.evaluateHandle(
-    ([name, type, text]) => {
-      const dt = new DataTransfer();
-      dt.items.add(new File([text], name, { type }));
-      return dt;
-    },
-    [fileName, mimeType, content]
-  );
-  const viewport = page.locator('girafe-map-2d .ol-viewport').first();
-  for (const event of ['dragenter', 'dragover', 'drop']) {
-    await viewport.dispatchEvent(event, { dataTransfer });
-  }
 }

@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
-# Runs the Playwright tests one spec file (= one epic) after the other, and merges the reports (Linux version
-# of run-tests.ps1).
-#
-# - A file whose run is interrupted without report (e.g. node stopped by the system) is run again.
+# Runs the Playwright tests in a few parts, and merges the reports (Linux version of run-tests.ps1).
+# A part interrupted without report (e.g. node stopped by the system) is run again.
 #
 # Usage: ./run-tests.sh [spec file names, e.g. editing filters]
 # Reports: playwright-report/index.html and test-results.json
@@ -19,32 +17,29 @@ red=$'\e[1;31m'
 reset=$'\e[0m'
 
 files=()
-if [ $# -gt 0 ]; then
-  for spec in "$@"; do
-    file="tests/${spec%.spec.ts}.spec.ts"
-    if [ ! -f "$file" ]; then
-      echo "${red}$file not found${reset}"
-      exit 1
-    fi
-    files+=("$file")
-  done
-else
-  while IFS= read -r file; do files+=("$file"); done < <(find tests -maxdepth 1 -name '*.spec.ts' | sort)
-fi
+for spec in "$@"; do
+  file="tests/${spec%.spec.ts}.spec.ts"
+  if [ ! -f "$file" ]; then
+    echo "${red}$file not found${reset}"
+    exit 1
+  fi
+  files+=("$file")
+done
+parts=4
+[ $# -gt 0 ] && parts=1
 
 rm -rf "$blob_dir"
 mkdir -p "$blob_dir"
 
 interrupted=()
-for file in "${files[@]}"; do
-  name="$(basename "$file" .spec.ts)"
-  blob="$blob_dir/$name.zip"
+for ((part = 1; part <= parts; part++)); do
+  blob="$blob_dir/$part.zip"
   for ((attempt = 1; attempt <= max_attempts; attempt++)); do
     [ -f "$blob" ] && break
-    echo "${cyan}=== $name (attempt $attempt)${reset}"
-    PLAYWRIGHT_BLOB_OUTPUT_FILE="$blob" npx playwright test "$file" --reporter=line,blob --output="test-results/$name"
+    echo "${cyan}=== Part $part/$parts (attempt $attempt)${reset}"
+    PLAYWRIGHT_BLOB_OUTPUT_FILE="$blob" npx playwright test "${files[@]}" --shard="$part/$parts" --reporter=line,blob --output="test-results/$part"
   done
-  [ -f "$blob" ] || interrupted+=("$name")
+  [ -f "$blob" ] || interrupted+=("$part")
 done
 
 echo "${cyan}=== Merging the reports${reset}"
@@ -58,6 +53,6 @@ node -e '
 ' "$suite_dir/test-results.json"
 if [ ${#interrupted[@]} -gt 0 ]; then
   list="${interrupted[*]}"
-  echo "${red}Interrupted without report: ${list// /, }${reset}"
+  echo "${red}Parts interrupted without report: ${list// /, }${reset}"
 fi
 echo "Report: npx playwright show-report"

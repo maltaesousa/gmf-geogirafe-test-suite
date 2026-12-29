@@ -1,43 +1,24 @@
-import { BrowserContext, devices, Page } from '@playwright/test';
-import { test, expect } from './support/fixtures';
-import { baseURL } from '../playwright.config';
-import { DEMO, findTreeItems, patchThemes, waitForMapRendered, waitForApp } from './support/helpers';
-import { isLayerActive, layerProperty } from './support/ui';
+import { devices } from '@playwright/test';
+import { test, expect, openApp, skipOnboardingTour } from './support/fixtures';
+import { boundingBox, DEMO, getState, patchTreeItem } from './support/helpers';
+import { layerState, treeNames } from './support/layertree';
 
 // Without defaultBrowserType, to stay on Chromium
 const { defaultBrowserType: _browser, ...pixel7 } = devices['Pixel 7'];
 test.use({ ...pixel7, locale: 'en-US' });
 
-/** The onboarding tour is marked as done */
-async function openPage(context: BrowserContext, path: string): Promise<Page> {
-  const page = await context.newPage();
-  await page.addInitScript((url) => {
-    for (const key of [url, `${url}mobile`]) {
-      window.localStorage.setItem(key, JSON.stringify({ onboardingTourAlreadyDone: 'true' }));
-    }
-  }, baseURL);
-  await page.goto(path);
-  return page;
-}
-
-async function openMobile(context: BrowserContext): Promise<Page> {
-  const page = await openPage(context, 'mobile');
-  await waitForApp(page);
-  await waitForMapRendered(page);
-  return page;
-}
-
 test.describe('Mobile', () => {
   test('#245 Mobile redirection', async ({ context }) => {
     await test.step('Open the desktop URL on a mobile device: the user is redirected to the mobile interface', async () => {
-      const page = await openPage(context, '');
+      const page = await context.newPage();
+      await skipOnboardingTour(page);
+      await page.goto('');
       await page.waitForURL(/\/mobile/);
       await expect(page.locator('girafe-display-menu-button-mobile')).toBeVisible({ timeout: 30_000 });
     });
 
     await test.step('Add no_redirect=true: the desktop interface is kept', async () => {
-      const page = await openPage(context, '?no_redirect=true');
-      await waitForApp(page);
+      const page = await openApp(context, { path: '?no_redirect=true' });
       expect(new URL(page.url()).pathname).toBe('/');
       await expect(page.locator('girafe-tree-view')).toBeAttached();
       await expect(page.locator('girafe-display-menu-button-mobile')).toHaveCount(0);
@@ -58,7 +39,7 @@ test.describe('Mobile', () => {
         shortUrls.push((await response.json()).short_url);
       }
     });
-    const page = await openMobile(context);
+    const page = await openApp(context, { path: 'mobile' });
 
     await test.step('Open the share panel on the mobile interface: a short link is generated', async () => {
       await page.locator('button[tip="Display menu"]').click();
@@ -78,16 +59,8 @@ test.describe('Mobile', () => {
   });
 
   test('#248 Mobile themes selector and layers', async ({ context }) => {
-    test.info().annotations.push({
-      type: 'data',
-      description: `legend and metadataUrl metadata added on ${DEMO.layer} (not in the demo data)`
-    });
-    await patchThemes(context, (themes) => {
-      for (const layer of findTreeItems(themes, DEMO.layer)) {
-        layer.metadata = { ...layer.metadata, legend: true, metadataUrl: 'https://doc.geogirafe.org/' };
-      }
-    });
-    const page = await openMobile(context);
+    await patchTreeItem(context, DEMO.layer, { metadata: { legend: true, metadataUrl: 'https://doc.geogirafe.org/' } });
+    const page = await openApp(context, { path: 'mobile' });
     const themes = page.locator('girafe-theme-select');
 
     await test.step('Open the themes selector: the tabs are displayed, the panel opens half screen', async () => {
@@ -95,10 +68,10 @@ test.describe('Mobile', () => {
       for (const tab of ['Themes', 'My selection', 'Basemaps']) {
         await expect(themes.locator('button.gg-tab', { hasText: tab })).toBeVisible();
       }
-      expect(await page.evaluate(() => (document as any).geogirafe.state.interface.swipeupPanelMode)).toBe('half');
+      expect(await getState(page, 'interface.swipeupPanelMode')).toBe('half');
       // The tabs are in the middle of the screen
       const viewport = page.viewportSize()!;
-      const tabsTop = async () => (await themes.locator('button.gg-tab').first().boundingBox())!.y / viewport.height;
+      const tabsTop = async () => (await boundingBox(themes.locator('button.gg-tab').first())).y / viewport.height;
       // Once the opening animation is finished
       await expect.poll(tabsTop).toBeLessThan(0.7);
       expect(await tabsTop()).toBeGreaterThan(0.3);
@@ -112,9 +85,9 @@ test.describe('Mobile', () => {
       const opacity = layer.locator('input.gg-range[aria-label="Opacity"]');
       await expect(opacity).toBeVisible();
       await opacity.fill('10');
-      await expect.poll(() => layerProperty(page, DEMO.layer, 'opacity')).toBe(0.5);
+      await expect.poll(() => layerState(page, DEMO.layer, 'opacity')).toBe(0.5);
       await layer.locator('img[alt="Swipe layer to the left"]').click();
-      await expect.poll(() => layerProperty(page, DEMO.layer, 'swiped')).toBe('left');
+      await expect.poll(() => layerState(page, DEMO.layer, 'swiped')).toBe('left');
       await expect(page.locator('girafe-map-2d button[tip="Hide Swiper"]')).toBeVisible();
       await expect(layer.locator('a.tool img[src*="legend"]'), 'Legend').toBeVisible();
       await expect(layer.locator('a.tool img[src*="info"]'), 'Info (metadata)').toBeVisible();
@@ -125,7 +98,7 @@ test.describe('Mobile', () => {
       await page.evaluate(() => {
         (document as any).geogirafe.state.layers.layersList = [];
       });
-      await expect.poll(() => layerProperty(page, DEMO.layer, 'name')).toBeUndefined();
+      await expect.poll(() => treeNames(page)).toEqual([]);
       await page.locator('girafe-swipe-up-panel img.close-button').dispatchEvent('pointerdown');
       // Messages are displayed over the search results
       for (const close of await page.locator('girafe-infobox button[tip="Close message"]').all()) {
@@ -134,7 +107,7 @@ test.describe('Mobile', () => {
       // Search entry without geometry, with an add_group action
       await page.locator('girafe-search input#search').fill(`Group ${DEMO.group}`);
       await page.locator('girafe-search .result', { hasText: `Group ${DEMO.group}` }).first().click();
-      await expect.poll(() => layerProperty(page, DEMO.layer, 'name')).toBe(DEMO.layer);
+      await expect.poll(() => treeNames(page)).toContain(DEMO.layer);
       await page.locator('button[tip="Theme selection"]').click();
       await themes.locator('button.gg-tab', { hasText: 'My selection' }).click();
       await expect(themes.locator('girafe-layer-selected', { hasText: DEMO.layer }).first()).toBeVisible();

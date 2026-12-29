@@ -96,7 +96,7 @@ export async function drawShape(page: Page, tool: DrawingTool, coordinates: [num
 
 export async function drawnFeatures(page: Page): Promise<DrawnFeature[]> {
   return page.evaluate(() =>
-    (document as any).geogirafe.state.extendedState.drawing.features.map((f: any) => ({
+    ((document as any).geogirafe.state.extendedState.drawing?.features ?? []).map((f: any) => ({
       id: f.id,
       name: f.name,
       type: f.type,

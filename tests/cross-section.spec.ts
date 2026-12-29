@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './support/fixtures';
-import { centerMap, clickOnMap, DEMO, getView, mapCoordinateToPagePixel, openPanel, screenshotPixels } from './support/helpers';
+import { boundingBox, centerMap, clickOnMap, DEMO, getState, getView, openPanel, readDownload, screenshotPixels } from './support/helpers';
 import { dragOnMap } from './support/drawing';
 
 type Coordinate = [number, number];
@@ -16,7 +16,7 @@ const settings = (page: Page) => page.locator('girafe-cross-section-settings');
 const graph = (page: Page) => page.locator('girafe-cross-section-view #svg-outer');
 
 async function crossSection(page: Page): Promise<any> {
-  return page.evaluate(() => JSON.parse(JSON.stringify((document as any).geogirafe.state.extendedState.crossSection)));
+  return getState(page, 'extendedState.crossSection');
 }
 
 /** Runs the action and waits for the last level of detail of the profile */
@@ -84,20 +84,13 @@ const isColor = (color: number[]) => (r: number, g: number, b: number) =>
 
 /** Position relative to the size of the graph */
 async function clickOnGraph(page: Page, x: number, y: number) {
-  const { width, height } = (await graph(page).boundingBox())!;
+  const { width, height } = await boundingBox(graph(page));
   await graph(page).click({ position: { x: x * width, y: y * height } });
   // Two close clicks are a double click, which starts another measurement
   await page.waitForTimeout(600);
 }
 
-async function downloadText(page: Page, button: string) {
-  const [file] = await Promise.all([page.waitForEvent('download'), settings(page).locator(button).click()]);
-  const chunks: Buffer[] = [];
-  for await (const chunk of await file.createReadStream()) {
-    chunks.push(chunk as Buffer);
-  }
-  return { name: file.suggestedFilename(), text: Buffer.concat(chunks).toString('utf-8') };
-}
+const downloadText = (page: Page, button: string) => readDownload(page, settings(page).locator(button));
 
 test.describe('Cross section', () => {
   test.describe.configure({ timeout: 120_000 });
@@ -178,8 +171,11 @@ test.describe('Cross section', () => {
           () => page.keyboard.press(key)
         ]) {
           const line: Coordinate[] = (await crossSection(page)).linestringCoordinates;
-          const moved = await loadProfile(page, action);
-          expectLine(moved.linestringCoordinates, line.map(([x, y]) => [x + dx, y + dy]), 0.01);
+          await action();
+          await expect(async () => {
+            const moved = (await crossSection(page)).linestringCoordinates;
+            expectLine(moved, line.map(([x, y]) => [x + dx, y + dy]), 0.01);
+          }).toPass({ timeout: 10_000 });
         }
       });
     }
@@ -190,7 +186,7 @@ test.describe('Cross section', () => {
     await drawLine(page);
 
     await test.step('Move the mouse on the graph: the position is displayed on the map', async () => {
-      const { width, height } = (await graph(page).boundingBox())!;
+      const { width, height } = await boundingBox(graph(page));
       await graph(page).hover({ position: { x: width / 2, y: height / 2 } });
       const { cursorDomainCoordinates } = await crossSection(page);
       await expect
@@ -206,7 +202,7 @@ test.describe('Cross section', () => {
 
     await test.step('Zoom in the graph with the synchronisation: the map follows', async () => {
       await settings(page).locator('#sync-views-btn').click();
-      const { width, height } = (await graph(page).boundingBox())!;
+      const { width, height } = await boundingBox(graph(page));
       await graph(page).hover({ position: { x: width * 0.3, y: height / 2 } });
       await page.mouse.wheel(0, -500);
       await expect
@@ -270,7 +266,7 @@ test.describe('Cross section', () => {
       await clickOnGraph(page, 0.3, 0.5);
       await clickOnGraph(page, 0.6, 0.4);
       await expect(measurements).toHaveCount(1);
-      const { width, height } = (await graph(page).boundingBox())!;
+      const { width, height } = await boundingBox(graph(page));
       const scale = await graphScale(page);
       const distance = Math.hypot((0.3 * width) / scale.x, (0.1 * height) / scale.y);
       const text = await measurements.locator('td').nth(1).textContent();

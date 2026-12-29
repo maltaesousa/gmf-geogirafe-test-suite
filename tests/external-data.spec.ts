@@ -1,42 +1,48 @@
 import { Page } from '@playwright/test';
-import { test, expect } from './support/fixtures';
-import { DEMO, centerMap, clickOnMap, openPanel, patchConfig, treeItem, waitForMapRendered, waitForApp } from './support/helpers';
+import { test, expect, openApp } from './support/fixtures';
 import {
+  DEMO,
+  centerMap,
+  clickOnMap,
+  dropFileOnMap,
+  expectImagesToDiffer,
+  mapScreenshot,
+  openPanel,
+  patchConfig,
+  treeItem
+} from './support/helpers';
+import {
+  addExternalLayer,
+  dropGeojson,
+  dropKml,
   GEOADMIN_WMS,
-  dropFileOnViewport,
-  geojsonFile,
   gpxFile,
-  kmlFile,
+  importMunicipalityLayer,
+  MUNICIPALITY_LAYER,
   partlyOutOfBoundsGeojsonFile
 } from './support/external-data';
+import { displayedThemes, layerState } from './support/layertree';
+import { generateShortLink } from './support/permalink';
 
-/** A queryable layer of the federal WMS that covers Neuchâtel */
-const MUNICIPALITY_LAYER = 'Information about Municipality - CS';
-
+/** Imported files in the layertree */
 async function localLayers(page: Page) {
   return page.evaluate(() => {
-    const result: { name: string; active: string; features: number; hasError: boolean; errorMessage?: string }[] = [];
-    const walk = (layers: any[]) => {
-      for (const layer of layers ?? []) {
-        if (layer._features) {
-          result.push({
-            name: layer.name,
-            active: layer.activeState,
-            features: layer._features.length,
-            hasError: !!layer.hasError,
-            errorMessage: layer.errorMessage
-          });
-        }
-        walk(layer.children);
-      }
-    };
-    walk((document as any).geogirafe.state.layers.layersList);
-    return result;
+    const flat = (l: any): any[] => [l, ...(l.children ?? []).flatMap(flat)];
+    return (document as any).geogirafe.state.layers.layersList
+      .flatMap(flat)
+      .filter((layer: any) => layer._features)
+      .map((layer: any) => ({
+        name: layer.name,
+        active: layer.activeState,
+        features: layer._features.length,
+        hasError: !!layer.hasError,
+        errorMessage: layer.errorMessage
+      }));
   });
 }
 
-async function localFileStroke(page: Page, fileName: string) {
-  return page.evaluate((name) => {
+async function kmlStroke(page: Page) {
+  return page.evaluate(() => {
     const map = (document as any).geogirafe.context.mapManager.getMap();
     // KML features keep their own style
     for (const layer of map.getAllLayers()) {
@@ -50,82 +56,46 @@ async function localFileStroke(page: Page, fileName: string) {
       }
     }
     return null;
-  }, fileName);
-}
-
-async function scanGeoAdminWms(page: Page) {
-  await openPanel(page, 'external-entry');
-  await page.locator('girafe-ext-layer #url').fill(GEOADMIN_WMS);
-  await page.locator('girafe-ext-layer button.scan-button').click();
-  await expect(page.locator('girafe-ext-layer li.result').first()).toBeVisible({ timeout: 30_000 });
-}
-
-async function addGeoAdminLayer(page: Page, title: string) {
-  await page.locator('girafe-ext-layer #layer-search-field').fill(title);
-  await page.locator('girafe-ext-layer li.result', { hasText: title }).first().locator('button').first().click();
-  await page.locator('girafe-ext-layer #add').click();
-  await expect(treeItem(page, title)).toBeVisible();
+  });
 }
 
 test.describe('External data', () => {
-  test.describe('#62 Import an online resource', () => {
-    test.beforeEach(async ({ context }) => {
-      test.info().annotations.push({ type: 'configuration', description: 'externalLayers.predefinedSources: geo.admin.ch WMS' });
-      await patchConfig(context, (config) => {
-        config.externalLayers = { predefinedSources: [{ label: 'Swiss federal WMS', url: GEOADMIN_WMS, type: 'WMS' }] };
-      });
+  test('#62 Import an online resource', async ({ context }) => {
+    await patchConfig(context, {
+      externalLayers: { predefinedSources: [{ label: 'Swiss federal WMS', url: GEOADMIN_WMS, type: 'WMS' }] }
+    });
+    const page = await openApp(context);
+    const predefined = page.locator('girafe-ext-layer a', { hasText: 'Swiss federal WMS' });
+    const results = page.locator('girafe-ext-layer li.result');
+
+    await test.step('1-2. Select "Online" resource: predefined resources are listed by name, not url', async () => {
+      await openPanel(page, 'external-entry');
+      await page.locator('girafe-ext-layer button[i18n="wms_wmts"]').click();
+      await expect(predefined).toBeVisible();
     });
 
-    test('#62 Import an online resource', async ({ page }) => {
-      await test.step('1. Select "Online" resource', async () => {
-        await openPanel(page, 'external-entry');
-        await page.locator('girafe-ext-layer button[i18n="wms_wmts"]').click();
-      });
+    await test.step('3-4. Select a name and connect: a list of available layers is displayed', async () => {
+      await predefined.click();
+      await expect(results.first()).toBeVisible({ timeout: 30_000 });
+      expect(await results.count()).toBeGreaterThan(10);
+    });
 
-      await test.step('2. Predefined resources are listed by name, not url', async () => {
-        await expect(page.locator('girafe-ext-layer a', { hasText: 'Swiss federal WMS' })).toBeVisible();
-      });
-
-      await test.step('3-4. Select a name and connect: a list of available layers is displayed', async () => {
-        await page.locator('girafe-ext-layer a', { hasText: 'Swiss federal WMS' }).click();
-        await expect(page.locator('girafe-ext-layer li.result').first()).toBeVisible({ timeout: 30_000 });
-        expect(await page.locator('girafe-ext-layer li.result').count()).toBeGreaterThan(10);
-      });
-
-      await test.step('6. Add a layer: it is loaded and active in the layertree, the image is drawn', async () => {
-        const getMaps: number[] = [];
-        page.on('response', (r) => {
-          if (r.url().startsWith('https://wms.geo.admin.ch/') && /REQUEST=GetMap/i.test(r.url())) getMaps.push(r.status());
-        });
-        await addGeoAdminLayer(page, MUNICIPALITY_LAYER);
-        const active = await page.evaluate((title) => {
-          let state = '';
-          const walk = (layers: any[]) => {
-            for (const l of layers ?? []) {
-              if (l.name === title) state = l.activeState;
-              walk(l.children);
-            }
-          };
-          walk((document as any).geogirafe.state.layers.layersList);
-          return state;
-        }, MUNICIPALITY_LAYER);
-        expect(active).toBe('on');
-        await expect.poll(() => getMaps.length).toBeGreaterThan(0);
-        expect(getMaps.every((s) => s === 200)).toBe(true);
-      });
+    await test.step('6. Add a layer: it is loaded and active in the layertree, the image is drawn', async () => {
+      const getMap = page.waitForResponse((r) => /^https:\/\/wms\.geo\.admin\.ch\/.*REQUEST=GetMap/i.test(r.url()));
+      await addExternalLayer(page, MUNICIPALITY_LAYER);
+      expect(await layerState(page, MUNICIPALITY_LAYER, 'activeState')).toBe('on');
+      expect((await getMap).status()).toBe(200);
     });
   });
 
   test('#63 Import a local resource (drag and drop)', async ({ page }) => {
-    await dropFileOnViewport(page, 'pw.geojson', 'application/geo+json', geojsonFile());
-    await expect(treeItem(page, 'pw.geojson')).toBeVisible();
+    await dropGeojson(page);
     expect(await localLayers(page)).toContainEqual(expect.objectContaining({ name: 'pw.geojson', active: 'on', features: 3 }));
   });
 
   test('#64 Styles of local files are visible', async ({ page }) => {
-    await dropFileOnViewport(page, 'pw.kml', 'application/vnd.google-earth.kml+xml', kmlFile());
-    await expect(treeItem(page, 'pw.kml')).toBeVisible();
-    const stroke = await localFileStroke(page, 'pw.kml');
+    await dropKml(page);
+    const stroke = await kmlStroke(page);
     expect(stroke, 'style of the KML').not.toBeNull();
     // KML color ff0000ff is aabbggrr: opaque red
     expect(JSON.stringify(stroke!.color)).toMatch(/255,\s*0,\s*0|#ff0000/i);
@@ -133,9 +103,9 @@ test.describe('External data', () => {
   });
 
   test('#65 Errors of local files are visible (out of bounds)', async ({ page }) => {
-    await dropFileOnViewport(page, 'pw-out.geojson', 'application/geo+json', partlyOutOfBoundsGeojsonFile());
+    await dropFileOnMap(page, 'pw-out.geojson', 'application/geo+json', partlyOutOfBoundsGeojsonFile());
     await expect(treeItem(page, 'pw-out.geojson')).toBeVisible();
-    const layer = (await localLayers(page)).find((l) => l.name === 'pw-out.geojson')!;
+    const layer = (await localLayers(page)).find((l: any) => l.name === 'pw-out.geojson');
     expect(layer).toMatchObject({ hasError: true, features: 1 });
     expect(layer.errorMessage).toContain('1');
     await expect(page.locator('girafe-tree-view img[alt="Error on layer"]:visible').first()).toBeVisible();
@@ -143,64 +113,44 @@ test.describe('External data', () => {
 
   test('#66 Drag a GPX file and a KML file on the map', async ({ page }) => {
     await test.step('1. GPX: the content appears on the map', async () => {
-      await dropFileOnViewport(page, 'pw.gpx', 'application/gpx+xml', gpxFile());
+      await dropFileOnMap(page, 'pw.gpx', 'application/gpx+xml', gpxFile());
       await expect(treeItem(page, 'pw.gpx')).toBeVisible();
       expect(await localLayers(page)).toContainEqual(expect.objectContaining({ name: 'pw.gpx', active: 'on', features: 2 }));
     });
 
     await test.step('2. KML: the content appears on the map', async () => {
-      await dropFileOnViewport(page, 'pw.kml', 'application/vnd.google-earth.kml+xml', kmlFile());
-      await expect(treeItem(page, 'pw.kml')).toBeVisible();
+      await dropKml(page);
       expect(await localLayers(page)).toContainEqual(expect.objectContaining({ name: 'pw.kml', active: 'on', features: 1 }));
     });
   });
 
   test('#67 Drag a GeoJSON file on the map', async ({ page }) => {
     await centerMap(page, DEMO.seedPoint, 2);
-    const before = await page.locator('girafe-map-2d').first().screenshot();
-    await dropFileOnViewport(page, 'pw.geojson', 'application/geo+json', geojsonFile());
-    await expect(treeItem(page, 'pw.geojson')).toBeVisible();
-    await waitForMapRendered(page);
-    const after = await page.locator('girafe-map-2d').first().screenshot();
-    expect(Buffer.compare(before, after) !== 0, 'the features are drawn on the map').toBe(true);
+    const before = await mapScreenshot(page);
+    await dropGeojson(page);
+    expectImagesToDiffer(before, await mapScreenshot(page), 'The features are drawn on the map');
   });
 
   test('#68 Drag an unsupported file format on the map', async ({ page }) => {
-    await dropFileOnViewport(page, 'pw.txt', 'text/plain', 'not a geodata file');
+    await dropFileOnMap(page, 'pw.txt', 'text/plain', 'not a geodata file');
     await expect(page.getByText('Unsupported file format')).toBeVisible();
     await expect(page.getByText('File "pw.txt" is not supported')).toBeVisible();
   });
 
   test('#69 External data is shareable', async ({ page, context }) => {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-    let shortUrl = '';
-
-    await test.step('Add an external layer from swisstopo and share the map', async () => {
-      await scanGeoAdminWms(page);
-      await addGeoAdminLayer(page, MUNICIPALITY_LAYER);
-      await openPanel(page, 'share-panel');
-      await page.locator('girafe-share #btn-copy-short').click();
-      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toMatch(/\/s\/\w+/);
-      shortUrl = await page.evaluate(() => navigator.clipboard.readText());
-    });
+    await importMunicipalityLayer(page);
+    const shortUrl = await generateShortLink(page);
 
     await test.step('Open the link: the external layer is at the top of the layertree', async () => {
-      const other = await context.newPage();
-      await other.goto(shortUrl);
-      await waitForApp(other);
+      const other = await openApp(context, { path: shortUrl });
       await expect(treeItem(other, MUNICIPALITY_LAYER)).toBeVisible();
-      const firstLayer = await other.locator('girafe-tree-view span[i18n]').evaluateAll((els, title) => {
-        const labels = els.map((e) => e.getAttribute('i18n'));
-        return labels.indexOf(title) < labels.indexOf('demo') || !labels.includes('demo');
-      }, MUNICIPALITY_LAYER);
-      expect(firstLayer, 'external layer above the demo theme').toBe(true);
+      expect((await displayedThemes(other)).at(-1), 'external layer above the demo theme').toBe(DEMO.theme);
     });
   });
 
   test('#70 Legend of an imported WMS layer', async ({ page }) => {
     await test.step('1-4. Import a layer of a WMS service', async () => {
-      await scanGeoAdminWms(page);
-      await addGeoAdminLayer(page, MUNICIPALITY_LAYER);
+      await importMunicipalityLayer(page);
     });
 
     await test.step('5. Display the legend of the layer: the legend is displayed correctly', async () => {
@@ -214,8 +164,7 @@ test.describe('External data', () => {
 
   test('#71 Query a feature of an imported WMS layer', async ({ page }) => {
     await test.step('1-3. Import a queryable layer of the federal WMS', async () => {
-      await scanGeoAdminWms(page);
-      await addGeoAdminLayer(page, MUNICIPALITY_LAYER);
+      await importMunicipalityLayer(page);
       await openPanel(page, 'external-entry');
     });
 

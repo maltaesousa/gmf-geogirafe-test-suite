@@ -1,42 +1,8 @@
-import { Browser, BrowserContext, BrowserContextOptions, expect, Page } from '@playwright/test';
+import { Browser, BrowserContext, expect, Page } from '@playwright/test';
 import LZString from 'lz-string';
 import { baseURL } from '../../playwright.config';
-import { waitForMapRendered, waitForApp } from './helpers';
-
-export async function selectedFeatures(page: Page): Promise<Record<string, unknown>[]> {
-  return page.evaluate(() =>
-    ((document as any).geogirafe.state.selection.selectedFeatures ?? []).map((feature: any) => {
-      const properties = { ...feature.getProperties() };
-      delete properties.geometry;
-      delete properties.boundedBy;
-      return properties;
-    })
-  );
-}
-
-export async function drawnFeatures(page: Page): Promise<{ type: string }[]> {
-  return page.evaluate(() =>
-    ((document as any).geogirafe.state.extendedState.drawing?.features ?? []).map((feature: any) => ({
-      type: feature.olFeature?.getGeometry?.()?.getType?.() ?? feature.type ?? String(feature.shape)
-    }))
-  );
-}
-
-/** Keyed by tree path */
-export async function layerStates(page: Page): Promise<Record<string, string>> {
-  return page.evaluate(() => {
-    const states: Record<string, string> = {};
-    const walk = (layers: any[], path: string) => {
-      for (const layer of layers ?? []) {
-        const name = `${path}${layer.name}`;
-        states[name] = layer.activeState;
-        walk(layer.children, `${name}/`);
-      }
-    };
-    walk((document as any).geogirafe.state.layers.layersList, '');
-    return states;
-  });
-}
+import { openApp } from './fixtures';
+import { openPanel } from './helpers';
 
 export async function longShareLink(page: Page): Promise<string> {
   const hash = await page.evaluate(() => (document as any).geogirafe.context.shareManager.getStateToShare());
@@ -57,33 +23,21 @@ export function rewriteShareLink(link: string, mutate: (state: Record<string, st
 export async function openInNewContext(
   browser: Browser,
   url: string,
-  prepare?: (context: BrowserContext) => Promise<void>,
-  options?: BrowserContextOptions
+  prepare?: (context: BrowserContext) => Promise<void>
 ): Promise<Page> {
   const context = await browser.newContext({
     baseURL,
     ignoreHTTPSErrors: true,
     locale: 'en-US',
-    viewport: { width: 1600, height: 900 },
-    ...options
+    viewport: { width: 1600, height: 900 }
   });
-  await context.addInitScript((key) => {
-    if (!window.localStorage.getItem(key)) {
-      window.localStorage.setItem(key, JSON.stringify({ onboardingTourAlreadyDone: 'true' }));
-    }
-  }, baseURL);
-  if (prepare) {
-    await prepare(context);
-  }
-  const page = await context.newPage();
-  await page.goto(url);
-  await waitForApp(page);
-  await waitForMapRendered(page);
-  return page;
+  await prepare?.(context);
+  return openApp(context, { path: url });
 }
 
+/** Opens the share panel */
 export async function generateShortLink(page: Page): Promise<string> {
-  await page.locator('button[tip="share-panel"]').first().click();
+  await openPanel(page, 'share-panel');
   await page.locator('girafe-share #btn-copy-short').click();
   const input = page.locator('girafe-share input[aria-label="Share link"]');
   await expect(input).toHaveValue(/^https?:\/\//);

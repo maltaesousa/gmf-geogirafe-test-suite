@@ -1,8 +1,8 @@
 import { Page } from '@playwright/test';
 import { test, expect } from './support/fixtures';
-import { centerMap, DEMO, getView, openPanel, treeItem } from './support/helpers';
-import { boundingBox } from './support/ui';
+import { boundingBox, centerMap, DEMO, getView, openPanel, treeItem } from './support/helpers';
 import { activateLayer, expandGroup } from './support/layertree';
+import { drawnFeatures } from './support/drawing';
 import { selectedFeatures } from './support/query';
 
 // Cesium needs time to load
@@ -301,8 +301,7 @@ test.describe('3D', () => {
   });
 
   test('#7 3D measure and drawing', async ({ page }) => {
-    const featureCount = () =>
-      page.evaluate(() => (document as any).geogirafe.state.extendedState.drawing?.features?.length ?? 0);
+    const featureCount = async () => (await drawnFeatures(page)).length;
 
     await show2dAnd3d(page);
     await waitForGlobe(page);

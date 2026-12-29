@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { test, expect } from './support/fixtures';
-import { DEMO } from './support/helpers';
+import { DEMO, openPanel, patchThemes, treeItem } from './support/helpers';
+import { activateDemoLayers } from './support/layertree';
 import {
-  activateDemoLayer,
   addCondition,
   advancedFilterTreeButton,
   applyCondition,
@@ -14,8 +14,9 @@ import {
   openFilterOnDemoLayer,
   queryDetailsAt,
   setCondition,
-  simulateFilterConfiguration,
-  squareAround
+  simulateEnumeratedState,
+  squareAround,
+  STATE_VALUES
 } from './support/filters';
 
 const SEED = DEMO.seedPoint;
@@ -24,16 +25,13 @@ const ELSEWHERE: [number, number] = [SEED[0] + 1000, SEED[1]];
 
 test.describe('Filters', () => {
   test.beforeEach(async ({ context }) => {
-    await simulateFilterConfiguration(context, { enumeratedState: true });
+    await simulateEnumeratedState(context);
   });
 
   test('#72 Add a custom filter with spatial criteria', async ({ page }) => {
-    await test.step('Activate the layer to filter', async () => {
-      await activateDemoLayer(page);
-    });
-    await test.step('Select the layer to filter in the filters panel', async () => {
-      await openFilterOnDemoLayer(page);
-    });
+    await activateDemoLayers(page);
+    await openFilterOnDemoLayer(page);
+
     await test.step('Add a spatial criteria "is inside of" and draw a rectangle', async () => {
       await setCondition(page, { attribute: 'geometry', operator: 'within' });
       await drawInCondition(page, 'Rectangle', squareAround(SEED, 200));
@@ -50,7 +48,7 @@ test.describe('Filters', () => {
   });
 
   test('#73 Other geometries in the spatial filter and change of an existing spatial filter', async ({ page }) => {
-    await activateDemoLayer(page);
+    await activateDemoLayers(page);
     await openFilterOnDemoLayer(page);
 
     await test.step('Intersects with a polygon not containing the feature: it is filtered out', async () => {
@@ -79,12 +77,12 @@ test.describe('Filters', () => {
   });
 
   test('#74 Add a custom filter with type criteria', async ({ page }) => {
-    await activateDemoLayer(page);
+    await activateDemoLayers(page);
     await openFilterOnDemoLayer(page);
 
     await test.step('Add a "Type" criteria: the possible values are proposed', async () => {
       await setCondition(page, { attribute: 'state', operator: 'in' });
-      await expect(lastCondition(page).locator('ul.value-choices label')).toHaveText(['CLOSED', 'OPEN', 'UNKNOWN']);
+      await expect(lastCondition(page).locator('ul.value-choices label')).toHaveText(STATE_VALUES);
     });
     // The seed point is UNKNOWN
     await test.step('Select values and apply: only the features of these types are displayed', async () => {
@@ -103,7 +101,7 @@ test.describe('Filters', () => {
   });
 
   test('#75 Change the criteria taken into account', async ({ page }) => {
-    await activateDemoLayer(page);
+    await activateDemoLayers(page);
     await openFilterOnDemoLayer(page);
 
     await test.step('Spatial filter around the feature, inverted ("does not match any criterion")', async () => {
@@ -134,27 +132,27 @@ test.describe('Filters', () => {
   });
 
   test('#213 Advanced filter synchronized with the layertree filter', async ({ page }) => {
-    await activateDemoLayer(page);
+    await activateDemoLayers(page);
 
     await test.step('Apply a simple filter on the layer from the layertree', async () => {
       await filterFromTree(page, 'code', 'eq', 'ABC');
       expect(await layerFilter(page)).toEqual({ hasFilter: true, advanced: false });
     });
     await test.step('The advanced filter panel shows the same filter', async () => {
-      await page.locator('button[tip="advanced-filter-panel"]').first().click();
+      await openPanel(page, 'advanced-filter-panel');
       await expect(filterPanel(page).locator('.filter-expression')).toHaveCount(1);
       await expect(filterPanel(page).locator('.filter-expression')).toContainText('code');
       await expect(filterPanel(page).locator('.filter-expression')).toContainText('ABC');
     });
     await test.step('Hide then show the filtered layer: the filter is kept', async () => {
-      await page.locator(`girafe-tree-view span[i18n="${DEMO.layer}"]`).first().click();
-      await page.locator(`girafe-tree-view span[i18n="${DEMO.layer}"]`).first().click();
+      await treeItem(page, DEMO.layer).click();
+      await treeItem(page, DEMO.layer).click();
       expect((await layerFilter(page)).hasFilter).toBe(true);
       await expect(filterPanel(page).locator('.filter-expression')).toContainText('ABC');
     });
     await test.step('Toggle the group visibility: the filters are listed once, none missing', async () => {
-      await page.locator(`girafe-tree-view span[i18n="${DEMO.group}"]`).first().click();
-      await page.locator(`girafe-tree-view span[i18n="${DEMO.group}"]`).first().click();
+      await treeItem(page, DEMO.group).click();
+      await treeItem(page, DEMO.group).click();
       await expect(filterPanel(page).locator('.filter-element')).toHaveCount(1);
       await expect(filterPanel(page).locator('.filter-expression')).toHaveCount(1);
       await expect(filterPanel(page).locator('.filter-expression')).toContainText('ABC');
@@ -162,7 +160,7 @@ test.describe('Filters', () => {
   });
 
   test('#217 Advanced filter CSV export', async ({ page }) => {
-    await activateDemoLayer(page);
+    await activateDemoLayers(page);
     await openFilterOnDemoLayer(page);
 
     await test.step('Apply an advanced filter on the layer', async () => {
@@ -189,11 +187,13 @@ test.describe('Filters', () => {
 
 test.describe('Filters (attribute aliases)', () => {
   test.beforeEach(async ({ context }) => {
-    await simulateFilterConfiguration(context, { detailsAlias: 'Description' });
+    await patchThemes(context, (themes) => {
+      themes.ogcServers.qgisserver.attributes[DEMO.layer].details.alias = 'Description';
+    });
   });
 
   test('#240 Attribute names translated in filters', async ({ page }) => {
-    await activateDemoLayer(page);
+    await activateDemoLayers(page);
     await test.step('Open the filter of a QGIS layer having attribute aliases: the aliases are displayed', async () => {
       await openFilterOnDemoLayer(page);
       const options = lastCondition(page).locator('select[id^="attribute-select-"] option');

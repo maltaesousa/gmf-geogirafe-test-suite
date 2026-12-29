@@ -1,8 +1,9 @@
-import { test, expect } from './support/fixtures';
-import { DEMO, getView, mapCoordinateToPagePixel, patchConfig, waitForMapRendered } from './support/helpers';
-import { boundingBox, openApp, setSelectPreference } from './support/ui';
+import { Page } from '@playwright/test';
+import { test, expect, openApp } from './support/fixtures';
+import { boundingBox, DEMO, getView, mapCoordinateToPagePixel, patchConfig, waitForMapRendered } from './support/helpers';
+import { setSelectPreference } from './support/ui';
 
-const contextMenu = (page: import('@playwright/test').Page) => page.locator('.map-info-contextmenu').first();
+const contextMenu = (page: Page) => page.locator('.map-info-contextmenu').first();
 
 /** Parses "E 2,558,000.41 / N 1,210,997.52" */
 function parseCoordinateLabel(label: string): [number, number] {
@@ -98,13 +99,8 @@ test.describe('Mouse informations', () => {
   });
 
   test('#230 Context menu near map borders', async ({ context }) => {
-    test.info().annotations.push({
-      type: 'configuration',
-      description: 'prototype banner hidden: it covers the bottom right corner of the map'
-    });
-    await patchConfig(context, (config) => {
-      config.branding = { ...config.branding, prototypeBanner: false };
-    });
+    // The prototype banner covers the bottom right corner of the map
+    await patchConfig(context, { branding: { prototypeBanner: false } });
     const page = await openApp(context);
     const map = page.locator('girafe-map-2d #ol-map');
     const mapBox = await boundingBox(map);

@@ -1,7 +1,16 @@
 import { test, expect } from './support/fixtures';
 import type { Page } from '@playwright/test';
-import { DEMO, centerMap, mapScreenshot, expectImagesToDiffer, screenshotPixels, waitForMapRendered } from './support/helpers';
-import { activateLayer, expandGroup } from './support/layertree';
+import {
+  boundingBox,
+  centerMap,
+  DEMO,
+  expectImagesToDiffer,
+  getState,
+  mapScreenshot,
+  screenshotPixels,
+  waitForMapRendered
+} from './support/helpers';
+import { activateLayer, expandGroup, layerState, wmsLayersOnMap } from './support/layertree';
 
 async function selectBasemap(page: Page, name: string) {
   await page.locator('girafe-basemap button[tip="Select basemap"]').click();
@@ -9,45 +18,7 @@ async function selectBasemap(page: Page, name: string) {
 }
 
 async function activeBasemapNames(page: Page): Promise<string[]> {
-  return page.evaluate(() =>
-    Object.values<any>((document as any).geogirafe.state.activeBasemaps ?? {}).map((b) => b.name)
-  );
-}
-
-/** Leaves only */
-async function activeTreeLayers(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
-    const flat = (l: any): any[] => [l, ...(l.children ?? []).flatMap(flat)];
-    return (document as any).geogirafe.state.layers.layersList
-      .flatMap(flat)
-      .filter((l: any) => !l.children?.length && l.active)
-      .map((l: any) => l.name);
-  });
-}
-
-/** 'error' when the GetMap was refused: screenshots can't tell, the vector tiles never render identically */
-async function wmsImagesOnMap(page: Page): Promise<{ layers: string; image: string }[]> {
-  await waitForMapRendered(page, 15_000);
-  return page.evaluate(() => {
-    const states = ['idle', 'loading', 'loaded', 'error', 'empty'];
-    const result: { layers: string; image: string }[] = [];
-    const walk = (layer: any) => {
-      if (!layer.getVisible()) {
-        return;
-      }
-      if (typeof layer.getLayers === 'function') {
-        layer.getLayers().forEach(walk);
-        return;
-      }
-      const source = layer.getSource?.();
-      const layers = source?.getParams?.()?.LAYERS;
-      if (layers) {
-        result.push({ layers: String(layers), image: states[source.image?.getState()] ?? 'none' });
-      }
-    };
-    (document as any).geogirafe.context.mapManager.getMap().getLayers().forEach(walk);
-    return result;
-  });
+  return page.evaluate(() => (document as any).geogirafe.state.activeBasemaps.map((b: any) => b.name));
 }
 
 /** Non-transparent pixels */
@@ -71,7 +42,7 @@ async function drawnPixels(page: Page): Promise<number> {
 /** RGB of the pixels in the centre of the map, away from the basemap menu */
 async function mapPixels(page: Page): Promise<number[]> {
   await waitForMapRendered(page, 15_000);
-  const box = (await page.locator('girafe-map-2d').first().boundingBox())!;
+  const box = await boundingBox(page.locator('girafe-map-2d').first());
   const size = 300;
   return screenshotPixels(
     page,
@@ -123,7 +94,7 @@ test.describe('Backgroundlayer selector', () => {
 
     /** Real click on the slider, returns the opacity that was set */
     const setOpacity = async (opacity: number) => {
-      const { width, height } = (await slider.boundingBox())!;
+      const { width, height } = await boundingBox(slider);
       await slider.click({ position: { x: Math.min(Math.max(width * opacity, 1), width - 1), y: height / 2 } });
       const value = Number(await slider.inputValue());
       expect(Math.abs(value - opacity)).toBeLessThan(0.1);
@@ -166,7 +137,7 @@ test.describe('Backgroundlayer selector', () => {
 
     await test.step('Change the opacity over a basemap in another projection', async () => {
       await container.filter({ hasText: 'Swisstopo Vector-Tiles' }).locator('button').click();
-      await expect.poll(() => page.evaluate(() => (document as any).geogirafe.state.projection)).toBe('EPSG:3857');
+      await expect.poll(() => getState(page, 'projection')).toBe('EPSG:3857');
       // The menu closes when a main basemap is selected
       await page.locator('girafe-basemap button[tip="Select basemap"]').click();
       await checkOpacity('Swisstopo Vector-Tiles');
@@ -175,31 +146,28 @@ test.describe('Backgroundlayer selector', () => {
 
   // The MapServer WMS is only published in EPSG:2056 (as in production): a GetMap in EPSG:3857 fails
   test('Layers stay visible with the Swisstopo vector tiles background', async ({ page }) => {
-    let treeLayers: string[] = [];
-    let wmsLayers: string[] = [];
+    /** Screenshots can't tell: the vector tiles never render identically */
+    const expectLayerOnMap = async () => {
+      expect(await layerState(page, DEMO.mapserverLayer, 'active'), 'The layer is checked in the layer tree').toBe(true);
+      await expect
+        .poll(() => wmsLayersOnMap(page), { message: 'The WMS image is loaded and drawn over the background' })
+        .toEqual([{ layers: DEMO.mapserverLayer, opacity: 1, image: 'loaded' }]);
+    };
 
     await test.step('Check a layer in the layer tree: the layer is displayed on the map', async () => {
       await centerMap(page, DEMO.seedPoint, 8);
       await expandGroup(page, DEMO.mixedGroup);
       await activateLayer(page, DEMO.mapserverLayer);
-      treeLayers = await activeTreeLayers(page);
-      expect(treeLayers).toContain(DEMO.mapserverLayer);
-      await expect.poll(async () => (await wmsImagesOnMap(page)).every((l) => l.image === 'loaded')).toBe(true);
-      wmsLayers = (await wmsImagesOnMap(page)).map((l) => l.layers);
-      expect(wmsLayers.length).toBeGreaterThan(0);
+      await expectLayerOnMap();
     });
 
     await test.step('Select the Swisstopo Vector-Tiles background', async () => {
       await selectBasemap(page, 'Swisstopo Vector-Tiles');
       await expect.poll(() => activeBasemapNames(page)).toEqual(['Swisstopo Vector-Tiles']);
-      await expect.poll(() => page.evaluate(() => (document as any).geogirafe.state.projection)).toBe('EPSG:3857');
+      await expect.poll(() => getState(page, 'projection')).toBe('EPSG:3857');
+      await waitForMapRendered(page);
     });
 
-    await test.step('All the layers of the layer tree are still displayed on the map', async () => {
-      expect(await activeTreeLayers(page), 'The layers are still checked in the layer tree').toEqual(treeLayers);
-      await expect
-        .poll(() => wmsImagesOnMap(page), { message: 'The WMS images are loaded and drawn over the background' })
-        .toEqual(wmsLayers.map((layers) => ({ layers, image: 'loaded' })));
-    });
+    await test.step('The layer is still displayed on the map', expectLayerOnMap);
   });
 });

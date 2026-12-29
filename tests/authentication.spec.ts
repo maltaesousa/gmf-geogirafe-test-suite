@@ -1,20 +1,20 @@
 import { Page } from '@playwright/test';
 import { test, expect } from './support/fixtures';
-import { centerMap, clickOnMap, DEMO, waitForMapRendered } from './support/helpers';
+import { ADMIN, centerMap, clickOnMap, DEMO, waitForMapRendered } from './support/helpers';
 import {
   activateLayer,
   answerConfirm,
   chooseTheme,
   expandGroup,
-  IGNORE_CERTIFICATE_ERRORS,
   loginWithForm,
   openThemeSelector,
+  themeCard,
   treeElement
 } from './support/layertree';
 import { selectedFeatures } from './support/query';
 
-// The authentication needs the service worker, see IGNORE_CERTIFICATE_ERRORS
-test.use({ ...IGNORE_CERTIFICATE_ERRORS, serviceWorkers: 'allow' });
+// The authentication needs the service worker
+test.use({ serviceWorkers: 'allow' });
 
 const { theme: RESTRICTED_THEME, group: RESTRICTED_GROUP, layer: RESTRICTED, points: POINTS } = DEMO.restriction;
 
@@ -45,8 +45,8 @@ test.describe('Authentication', () => {
     test('#9 Logged out, the restricted layer is not accessible', async ({ page, request }) => {
       await test.step('Its theme is not proposed', async () => {
         await openThemeSelector(page);
-        await expect(page.locator('girafe-theme-select .theme-card span.theme-name[i18n="demo_bis"]')).toBeVisible();
-        await expect(page.locator(`girafe-theme-select .theme-card span.theme-name[i18n="${RESTRICTED_THEME}"]`)).toHaveCount(0);
+        await expect(themeCard(page, 'demo_bis')).toBeVisible();
+        await expect(themeCard(page, RESTRICTED_THEME)).toHaveCount(0);
       });
 
       await test.step('The WFS returns no feature, even with forged roles', async () => {
@@ -99,7 +99,7 @@ test.describe('Authentication', () => {
 
     await test.step('Log in', async () => {
       await loginWithForm(page);
-      await expect(page.locator('girafe-oauth button.logged-in')).toContainText(DEMO_USER);
+      await expect(page.locator('girafe-oauth button.logged-in')).toContainText(ADMIN.username);
     });
 
     await test.step('Layertree is reloaded, a secured layer can be seen', async () => {
@@ -140,13 +140,11 @@ test.describe('Authentication', () => {
     });
 
     await test.step('After the authentication, the user is logged in', async () => {
-      await page.locator('#login').fill('admin');
-      await page.locator('#password').fill('admin');
+      await page.locator('#login').fill(ADMIN.username);
+      await page.locator('#password').fill(ADMIN.password);
       await page.locator('input[type="submit"]').click();
       await page.waitForURL(/authentified=true/);
-      await expect(page.locator('girafe-oauth button.logged-in')).toContainText(DEMO_USER);
+      await expect(page.locator('girafe-oauth button.logged-in')).toContainText(ADMIN.username);
     });
   });
 });
-
-const DEMO_USER = 'admin';

@@ -22,5 +22,7 @@ After a change to the themes in the database, flush the redis cache and restart 
 ## Rules
 
 - Be concise, in code comments and in documents. Don't restate what a name already says; comment only the non-obvious (why, workarounds, GeoGirafe quirks), in one line when possible.
-- Tests rely on the demo data of `data/`. Features created by tests have `details` starting with `pw-` and are deleted afterwards.
+- Tests rely on the demo data of `data/`. Create features with the `testFeatures` fixture only: each worker has its own area and deletes only its own features (`details` starting with `pw-`).
+- Tests run in parallel: never change data or server state that another test reads.
+- To change the config or the themes, call `patchConfig` / `patchThemes` before `openApp`, instead of loading the page twice.
 - A failure caused by GeoGirafe stays failing: don't adapt the test to hide it.
