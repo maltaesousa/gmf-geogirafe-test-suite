@@ -111,7 +111,15 @@ test.describe('Backgroundlayer selector', () => {
       await expect
         .poll(async () => pixelsDistance(await mapPixels(page), main), { message: 'The aerial image is displayed' })
         .toBeGreaterThan(30);
-      const aerial = await mapPixels(page);
+      // Until all its tiles are displayed
+      let aerial = await mapPixels(page);
+      await expect
+        .poll(async () => {
+          const previous = aerial;
+          aerial = await mapPixels(page);
+          return pixelsDistance(aerial, previous);
+        })
+        .toBeLessThan(0.1);
 
       const opacity = await setOpacity(0.5);
       const blend = main.map((value, i) => value * (1 - opacity) + aerial[i] * opacity);

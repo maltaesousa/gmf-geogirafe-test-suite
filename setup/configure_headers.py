@@ -1,9 +1,10 @@
 """
-Add HTTP headers needed by GeoGirafe to the global_headers of geoportal/vars.yaml:
+Configure the global_headers of geoportal/vars.yaml. Headers needed by GeoGirafe:
 - Service-Worker-Allowed, the service worker (used by the authentication) is served from
   /static-frontend/ but controls the whole application;
 - CORS on /static-frontend/, to use the API from another domain;
-- no X-Frame-Options (GeoMapFish default: SAMEORIGIN) on /iframe_api, to embed the map in another domain.
+- no X-Frame-Options (GeoMapFish default: SAMEORIGIN) on /iframe_api, to embed the map in another domain;
+- Content-Security-Policy for the COG layer of the demo data: its host, and the workers decoding it.
 
 Usage: configure_headers.py <geoportal/vars.yaml>
 """
@@ -29,14 +30,25 @@ RULES = [
 """,
 ]
 
+CSP_DEFAULT = "Content-Security-Policy: \"default-src 'self'"
+CSP_COG = """Content-Security-Policy: "worker-src 'self' blob:;
+          default-src 'self'
+            https://sitn.ne.ch"""
+
 path = sys.argv[1]
 with open(path, encoding="utf-8") as vars_file:
     content = vars_file.read()
 
-missing = "".join(rule for rule in RULES if rule.splitlines()[0] not in content)
+configured = content
+missing = "".join(rule for rule in RULES if rule.splitlines()[0] not in configured)
 if missing:
-    if "\n  global_headers:\n" not in content:
+    if "\n  global_headers:\n" not in configured:
         raise SystemExit(f"No global_headers in {path}")
-    content = content.replace("\n  global_headers:\n", "\n  global_headers:\n" + missing, 1)
+    configured = configured.replace("\n  global_headers:\n", "\n  global_headers:\n" + missing, 1)
+if CSP_COG not in configured:
+    if CSP_DEFAULT not in configured:
+        raise SystemExit(f"No {CSP_DEFAULT} in {path}")
+    configured = configured.replace(CSP_DEFAULT, CSP_COG, 1)
+if configured != content:
     with open(path, "w", encoding="utf-8", newline="\n") as vars_file:
-        vars_file.write(content)
+        vars_file.write(configured)

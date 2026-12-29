@@ -44,7 +44,7 @@ test.describe('Filters', () => {
       await expect(advancedFilterTreeButton(page)).toBeVisible();
     });
     await test.step('The features displayed are all inside the rectangle', async () => {
-      expect(await queryDetailsAt(page, SEED)).toContain(DEMO.seedPointDetails);
+      await expect.poll(() => queryDetailsAt(page, SEED)).toContain(DEMO.seedPointDetails);
     });
   });
 
@@ -62,7 +62,7 @@ test.describe('Filters', () => {
         [x, y + 200]
       ]);
       await applyCondition(page);
-      expect(await queryDetailsAt(page, SEED)).not.toContain(DEMO.seedPointDetails);
+      await expect.poll(() => queryDetailsAt(page, SEED)).not.toContain(DEMO.seedPointDetails);
     });
     await test.step('Replace the existing spatial filter: another geometry type can be chosen', async () => {
       await filterPanel(page).locator('.filter-condition .remove-btn').first().click();
@@ -73,7 +73,7 @@ test.describe('Filters', () => {
     await test.step('Draw a circle around the feature: the feature is displayed again', async () => {
       await drawInCondition(page, 'Circle', [SEED, [SEED[0] + 200, SEED[1]]]);
       await applyCondition(page);
-      expect(await queryDetailsAt(page, SEED)).toContain(DEMO.seedPointDetails);
+      await expect.poll(() => queryDetailsAt(page, SEED)).toContain(DEMO.seedPointDetails);
     });
   });
 
@@ -90,14 +90,14 @@ test.describe('Filters', () => {
       await setCondition(page, { attribute: 'state', operator: 'in', choices: ['CLOSED', 'OPEN'] });
       await applyCondition(page);
       await expect(advancedFilterTreeButton(page)).toBeVisible();
-      expect(await queryDetailsAt(page, SEED)).not.toContain(DEMO.seedPointDetails);
+      await expect.poll(() => queryDetailsAt(page, SEED)).not.toContain(DEMO.seedPointDetails);
     });
     await test.step('With the type of the feature, it is displayed', async () => {
       await filterPanel(page).locator('.filter-condition .remove-btn').first().click();
       await addCondition(page);
       await setCondition(page, { attribute: 'state', operator: 'in', choices: [DEMO.seedPointState] });
       await applyCondition(page);
-      expect(await queryDetailsAt(page, SEED)).toContain(DEMO.seedPointDetails);
+      await expect.poll(() => queryDetailsAt(page, SEED)).toContain(DEMO.seedPointDetails);
     });
   });
 
@@ -109,11 +109,11 @@ test.describe('Filters', () => {
       await setCondition(page, { attribute: 'geometry', operator: 'within' });
       await drawInCondition(page, 'Rectangle', squareAround(SEED, 200));
       await applyCondition(page);
-      expect(await queryDetailsAt(page, SEED)).toContain(DEMO.seedPointDetails);
+      await expect.poll(() => queryDetailsAt(page, SEED)).toContain(DEMO.seedPointDetails);
       await filterPanel(page).locator('button[tip="Invert filter"]').click();
       await expect(filterPanel(page).locator('button[tip="Invert filter"]')).toHaveClass(/active/);
       await expect(advancedFilterTreeButton(page)).toBeVisible();
-      expect(await queryDetailsAt(page, SEED)).not.toContain(DEMO.seedPointDetails);
+      await expect.poll(() => queryDetailsAt(page, SEED)).not.toContain(DEMO.seedPointDetails);
       await filterPanel(page).locator('button[tip="Invert filter"]').click();
     });
     await test.step('Add a type criteria with "at least one": spatial OR type', async () => {
@@ -121,14 +121,14 @@ test.describe('Filters', () => {
       await setCondition(page, { logic: 'or', attribute: 'state', operator: 'in', choices: ['CLOSED'] });
       await applyCondition(page);
       // In the rectangle but not of this type
-      expect(await queryDetailsAt(page, SEED)).toContain(DEMO.seedPointDetails);
+      await expect.poll(() => queryDetailsAt(page, SEED)).toContain(DEMO.seedPointDetails);
     });
     await test.step('With all the criteria ("and"), the feature not matching the type is filtered out', async () => {
       await filterPanel(page).locator('.filter-condition .remove-btn').last().click();
       await addCondition(page);
       await setCondition(page, { logic: 'and', attribute: 'state', operator: 'in', choices: ['CLOSED'] });
       await applyCondition(page);
-      expect(await queryDetailsAt(page, SEED)).not.toContain(DEMO.seedPointDetails);
+      await expect.poll(() => queryDetailsAt(page, SEED)).not.toContain(DEMO.seedPointDetails);
     });
   });
 

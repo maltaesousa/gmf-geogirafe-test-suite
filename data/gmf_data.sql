@@ -714,3 +714,43 @@ FROM (VALUES
 ) AS v (parent_type, parent_name, item_type, item_name, ordering)
 JOIN main.treeitem g ON g.type = v.parent_type AND g.name = v.parent_name
 JOIN main.treeitem i ON i.type = v.item_type AND i.name = v.item_name;
+
+-- COG layer
+
+WITH item AS (
+    INSERT INTO main.treeitem (type, name) VALUES ('l_cog', 'demo_cog') RETURNING id
+), layer AS (
+    INSERT INTO main.layer (id, public) SELECT id, true FROM item RETURNING id
+)
+INSERT INTO main.layer_cog (id, url)
+SELECT id, 'https://sitn.ne.ch/geodata/pointclouds/Aeriallidar/Swisssurface3d/05_Grid/mns/swisstopo_swisssurface3d_mns_50cm_shaded.cog.tif'
+FROM layer;
+
+WITH item AS (
+    INSERT INTO main.treeitem (type, name) VALUES ('group', 'demo_cog_group') RETURNING id
+), grp AS (
+    INSERT INTO main.treegroup (id) SELECT id FROM item RETURNING id
+)
+INSERT INTO main.layergroup (id) SELECT id FROM grp;
+
+WITH item AS (
+    INSERT INTO main.treeitem (type, name) VALUES ('theme', 'demo_cog_theme') RETURNING id
+), grp AS (
+    INSERT INTO main.treegroup (id) SELECT id FROM item RETURNING id
+)
+INSERT INTO main.theme (id, ordering, public) SELECT id, 7, true FROM grp;
+
+INSERT INTO main.layergroup_treeitem (treegroup_id, treeitem_id, ordering)
+SELECT g.id, i.id, 0 FROM main.treeitem g, main.treeitem i
+WHERE (g.type, g.name, i.type, i.name) IN (
+    ('theme', 'demo_cog_theme', 'group', 'demo_cog_group'),
+    ('group', 'demo_cog_group', 'l_cog', 'demo_cog')
+);
+
+INSERT INTO main.interface_theme (interface_id, theme_id)
+SELECT f.id, t.id FROM main.interface f, main.treeitem t
+WHERE f.name IN ('desktop', 'mobile') AND t.type = 'theme' AND t.name = 'demo_cog_theme';
+
+INSERT INTO main.interface_layer (interface_id, layer_id)
+SELECT f.id, l.id FROM main.interface f, main.treeitem l
+WHERE f.name IN ('desktop', 'mobile') AND l.type = 'l_cog' AND l.name = 'demo_cog';

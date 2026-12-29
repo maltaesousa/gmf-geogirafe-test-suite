@@ -104,13 +104,14 @@ test.describe('API', () => {
 
       await test.step(`1. markersfile with the ${format} format: the markers are displayed with the given icon, size and offset`, async () => {
         await expect.poll(async () => (await apiMarkers(page)).length).toBe(1);
+        // Its size is unknown before
+        await expect.poll(async () => (await apiMarkers(page))[0].loaded, 'The icon is loaded').toBe(true);
         const [marker] = await apiMarkers(page);
         expect(marker.position).toEqual(position);
         expect(marker.src).toBe(ICON);
         expect(marker.width).toBe(32);
         // -16,-32 on a 32x32 icon: bottom center
         expect(marker.anchorFraction).toEqual([0.5, 1]);
-        await expect.poll(async () => (await apiMarkers(page))[0].loaded, 'The icon is loaded').toBe(true);
       });
 
       await test.step(`2. Hover / click on the ${format} marker: a tooltip with title and description is shown`, async () => {

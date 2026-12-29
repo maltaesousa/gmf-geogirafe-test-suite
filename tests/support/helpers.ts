@@ -64,6 +64,8 @@ export const DEMO = {
       [2551000, 1205050]
     ] as [number, number][]
   },
+  /** Shaded surface model on sitn.ne.ch, 92 GB: never download the whole file */
+  cog: { theme: 'demo_cog_theme', group: 'demo_cog_group', layer: 'demo_cog' },
   /** Swisstopo WMTS of the admin group background */
   opacityBasemap: 'demo_swissimage',
   seedPoint: [2558089.71, 1210934.77] as [number, number],
