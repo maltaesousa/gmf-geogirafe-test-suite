@@ -7,10 +7,6 @@
 - **#78** Load and change a custom filter — La gestion des filtres sauvegardés (écrasement) n'existe pas dans le filtre avancé de GeoGirafe.
 - **#79** Remove custom filters — La gestion des filtres sauvegardés (suppression) n'existe pas dans le filtre avancé de GeoGirafe.
 
-## Mapillary
-
-- **#118** 1. Open the Streetview-Panel — Mapillary : nécessite une clé / configuration Mapillary, absente de l'environnement local.
-
 ## Mobile
 
 - **#247** PWA — Installation d'une PWA sur l'écran d'accueil d'un appareil mobile : hors du périmètre de Playwright.
@@ -38,10 +34,6 @@
 - **#187** Query on grouped layer with different resolutions work (see https://gitlab.com/geogirafe/gg-viewer/-/work_items/657#note_2714342819 ) — Nécessite l'instance « cartolacote » et sa couche « Bâtiments publics ».
 - **#215** Query an external ArcGIS WMS layer — Nécessite un serveur ArcGIS WMS.
 - **#241** Query on WMTS layers sharing query layers — Nécessite plusieurs couches WMTS partageant des couches d'interrogation, absentes des données de démo.
-
-## Streetview
-
-- **#165** Street View preview (desktop_alt) — Street View : nécessite une clé Google Street View, absente de l'environnement local.
 
 ## User interface
 
