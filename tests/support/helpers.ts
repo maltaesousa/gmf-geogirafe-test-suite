@@ -247,6 +247,11 @@ export async function getState<T = any>(page: Page, path: string): Promise<T> {
   }, path);
 }
 
+export async function selectBasemap(page: Page, name: string) {
+  await page.locator('girafe-basemap button[tip="Select basemap"]').click();
+  await page.locator(`girafe-basemap #container button:has(span[i18n="${name}"])`).click();
+}
+
 export async function setLanguage(page: Page, language: string) {
   await page.evaluate((l) => ((document as any).geogirafe.state.language = l), language);
 }

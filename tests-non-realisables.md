@@ -6,17 +6,6 @@
 - **#77** Change between two saved filters — La gestion des filtres sauvegardés (choix entre filtres) n'existe pas dans le filtre avancé de GeoGirafe.
 - **#78** Load and change a custom filter — La gestion des filtres sauvegardés (écrasement) n'existe pas dans le filtre avancé de GeoGirafe.
 - **#79** Remove custom filters — La gestion des filtres sauvegardés (suppression) n'existe pas dans le filtre avancé de GeoGirafe.
-- **#80** Time filter on layers and feature query — Nécessite des couches temporelles (groupe « OSM Time »), absentes des données de démo.
-- **#81** Time filtering is working — Nécessite des couches temporelles, absentes des données de démo.
-- **#82** - Theme Demo — Nécessite des couches temporelles avec valeur par défaut (« OSM functions mixed / OSM Time »), absentes des données de démo.
-
-## Formats
-
-- **#183** COG — Non compréhensible : « COG / 1. Lab instance », aucune étape ni résultat attendu.
-
-## Full-text search
-
-- **#216** Search coordinates when map is in another projection — Nécessite un fond de plan dans une autre projection (tuiles vectorielles, Web Mercator), non configuré localement.
 
 ## Layertree
 

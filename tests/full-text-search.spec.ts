@@ -1,5 +1,6 @@
 import { test, expect, openApp } from './support/fixtures';
-import { DEMO, getView, patchConfig, setLanguage, waitForMapRendered } from './support/helpers';
+import { DEMO, getState, getView, patchConfig, selectBasemap, setLanguage, waitForMapRendered } from './support/helpers';
+import { lv95ToWgs84 } from './support/editing';
 import { chooseTheme, displayedThemes, layerStates, removeAllLayers, treeNames } from './support/layertree';
 import { addLayerSearchResult, search, searchInput, searchResult, searchResultLayer, searchResults } from './support/search';
 
@@ -236,6 +237,34 @@ test.describe('Full-text search', () => {
       await waitForMapRendered(page);
       expect((await displayedThemes(page)).filter((name) => name === 'demo_bis')).toHaveLength(1);
       expect(await treeNames(page)).toContain(DEMO.layer);
+    });
+  });
+
+  test('#216 Search coordinates when map is in another projection', async ({ page }) => {
+    // Canton of Neuchâtel
+    const [longitude, latitude] = lv95ToWgs84([2550000, 1200000]).map((degrees) => (degrees * Math.PI) / 180);
+    const expected = [6378137 * longitude, 6378137 * Math.log(Math.tan(Math.PI / 4 + latitude / 2))];
+    const distance = ([x, y]: number[]) => Math.hypot(x - expected[0], y - expected[1]);
+
+    await test.step('Select a vector tiles background: the map is in Web Mercator', async () => {
+      await selectBasemap(page, 'Swisstopo Vector-Tiles');
+      await expect.poll(() => getState(page, 'projection')).toBe('EPSG:3857');
+      await waitForMapRendered(page);
+    });
+
+    await test.step('Search a Swiss coordinate: the result is in the coordinates of the map', async () => {
+      await search(page, '2550000 1200000');
+      await expect(searchResults(page)).toHaveCount(1);
+      const label = await searchResults(page).first().innerText();
+      expect(distance(label.trim().split(' ').map(Number)), label).toBeLessThan(10);
+    });
+
+    await test.step('Click on the result: the map zooms to it', async () => {
+      const { center, resolution } = await getView(page);
+      expect(distance(center)).toBeGreaterThan(10_000);
+      await searchResults(page).first().click();
+      await expect.poll(async () => distance((await getView(page)).center)).toBeLessThan(10);
+      expect((await getView(page)).resolution).toBeLessThan(resolution);
     });
   });
 

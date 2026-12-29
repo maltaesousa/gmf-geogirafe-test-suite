@@ -8,14 +8,10 @@ import {
   getState,
   mapScreenshot,
   screenshotPixels,
+  selectBasemap,
   waitForMapRendered
 } from './support/helpers';
 import { activateLayer, expandGroup, layerState, wmsLayersOnMap } from './support/layertree';
-
-async function selectBasemap(page: Page, name: string) {
-  await page.locator('girafe-basemap button[tip="Select basemap"]').click();
-  await page.locator(`girafe-basemap #container button:has(span[i18n="${name}"])`).click();
-}
 
 async function activeBasemapNames(page: Page): Promise<string[]> {
   return page.evaluate(() => (document as any).geogirafe.state.activeBasemaps.map((b: any) => b.name));
