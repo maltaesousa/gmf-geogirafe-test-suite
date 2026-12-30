@@ -1,6 +1,6 @@
 import { chromium, devices } from '@playwright/test';
 import { test, expect, openApp, skipOnboardingTour } from './support/fixtures';
-import { boundingBox, DEMO, getState, patchTreeItem } from './support/helpers';
+import { activeBasemapNames, boundingBox, DEMO, getState, patchConfig, patchTreeItem } from './support/helpers';
 import { layerState, treeNames } from './support/layertree';
 import { BROWSER_ARGS } from './support/localhost-dns';
 
@@ -166,6 +166,61 @@ test.describe('Mobile', () => {
       await page.locator('button[tip="Theme selection"]').click();
       await themes.locator('button.gg-tab', { hasText: 'My selection' }).click();
       await expect(themes.locator('girafe-layer-selected', { hasText: DEMO.layer }).first()).toBeVisible();
+    });
+  });
+
+  test.describe('offline', () => {
+    test.use({ serviceWorkers: 'allow' });
+    test('#186 Offline mode with WMTS (without the APK)', async ({ context }) => {
+      await patchConfig(context, { basemaps: { defaultBasemap: DEMO.opacityBasemap } });
+      const page = await openApp(context, { path: 'mobile' });
+      await expect.poll(() => activeBasemapNames(page)).toEqual([DEMO.opacityBasemap]);
+      const offline = page.locator('girafe-offline');
+      page.on('dialog', (dialog) => dialog.accept());
+
+      await test.step('Download the WMTS tiles of the map', async () => {
+        await page.locator('button[tip="Display menu"]').click();
+        await page.locator('girafe-menu-mobile-offline-button .menu-item').click();
+        await expect(offline.locator('#offline-data-counter')).toHaveText('0.00 MB');
+        await offline.locator('#download-button').click();
+        await expect(offline.locator('#offline-data-counter')).not.toHaveText('0.00 MB', { timeout: 30_000 });
+      });
+
+      // Tile of a lower zoom level, downloaded but never displayed
+      const fetchTile = (column = 0) =>
+        page.evaluate(async (dx) => {
+          const map = (document as any).geogirafe.context.mapManager.getMap();
+          const source = map
+            .getAllLayers()
+            .map((layer: any) => layer.getSource())
+            .find((s: any) => s?.getMatrixSet);
+          const grid = source.getTileGrid();
+          const [z, x, y] = grid.getTileCoordForCoordAndZ(
+            map.getView().getCenter(),
+            grid.getZForResolution(map.getView().getResolution()) - 3
+          );
+          const url = source.getTileUrlFunction()([z, x + dx, y], devicePixelRatio, source.getProjection());
+          const response = await fetch(url, { cache: 'no-store' });
+          // GeoGirafe answers 204 for a tile which wasn't downloaded
+          return { status: response.status, size: (await response.blob()).size };
+        }, column);
+
+      await test.step('Without network: the user is informed, only the downloaded tiles are available', async () => {
+        // The first 300 requests, tiles included, are also in the cache of the application
+        await page.evaluate(() => caches.delete('pages'));
+        await context.setOffline(true);
+        await expect(offline.getByText('You are offline')).toBeVisible();
+        const tile = await fetchTile();
+        expect(tile.status).toBe(200);
+        expect(tile.size).toBeGreaterThan(0);
+        expect((await fetchTile(3)).status).toBe(204);
+      });
+
+      await test.step('Remove the downloaded data: the tiles are not available anymore', async () => {
+        await offline.locator('#remove-button').dispatchEvent('pointerup');
+        await expect(offline.locator('#offline-data-counter')).toHaveText('0.00 MB');
+        expect((await fetchTile()).status).toBe(204);
+      });
     });
   });
 });

@@ -1,7 +1,16 @@
-import { test, expect } from './support/fixtures';
-import { centerMap, DEMO, openPanel } from './support/helpers';
+import { test, expect, openApp } from './support/fixtures';
+import {
+  centerMap,
+  clickOnMap,
+  DEMO,
+  mapCoordinateToPagePixel,
+  openPanel,
+  patchConfig,
+  patchThemes,
+  patchTreeItem
+} from './support/helpers';
 import { point } from './support/editing';
-import { activateDemoLayers } from './support/layertree';
+import { activateDemoLayers, activateLayer, chooseTheme, deactivateLayer, expandGroup } from './support/layertree';
 import { drawSelectionRectangle, queryAt, SEED_LAYERS, selectedFeatures, selectionWindow } from './support/query';
 
 const [SX, SY] = DEMO.seedPoint;
@@ -70,5 +79,136 @@ test.describe('Query', () => {
         await page.locator('girafe-info-window button[tip="Clear results and close Panel"]').click();
       });
     }
+  });
+
+  test('#152 WFS query with a lot of layers', async ({ context }) => {
+    await patchConfig(context, { themes: { selectionMode: 'add' } });
+    const page = await openApp(context);
+    const groups: { theme?: string; group: string; layers: string[] }[] = [
+      { group: DEMO.group, layers: DEMO.layers },
+      { group: DEMO.mixedGroup, layers: [DEMO.mapserverLayer] },
+      { theme: DEMO.secondProject.theme, group: DEMO.secondProject.group, layers: [DEMO.secondProject.layer] },
+      // The ones without default date
+      { theme: DEMO.time.theme, group: DEMO.time.group, layers: ['demo_time_year', 'demo_time_day', 'demo_time_day_picker'] }
+    ];
+
+    await test.step('Activate 11 queryable layers of 3 OGC servers', async () => {
+      for (const { theme, group, layers } of groups) {
+        if (theme) {
+          await chooseTheme(page, theme);
+        }
+        await expandGroup(page, group);
+        for (const layer of layers) {
+          await activateLayer(page, layer);
+        }
+      }
+    });
+
+    await test.step('Click on the map: all the layers are queried, the features of all the servers are found', async () => {
+      const queries: string[] = [];
+      page.on('request', (request) => {
+        if (request.postData()?.includes('GetFeature')) {
+          queries.push(request.postData()!);
+        }
+      });
+      await centerMap(page, DEMO.seedPoint, 2);
+      await clickOnMap(page, DEMO.seedPoint);
+      const ids = async () => (await selectedFeatures(page)).map(({ id }) => id.split('.')[0]);
+      await expect
+        .poll(ids)
+        .toEqual(expect.arrayContaining([DEMO.layer, DEMO.parentLayer, DEMO.secondProject.layer, 'demo_parent']));
+      const serverLayers = groups.flatMap(({ layers }) => layers.map((l) => (l === DEMO.mapserverLayer ? 'demo_parent' : l)));
+      expect(serverLayers.filter((layer) => !queries.join().includes(layer)), 'Layers not queried').toEqual([]);
+      await expect(selectionWindow(page)).toBeVisible();
+    });
+  });
+
+  test('#154 Tolerance of the click', async ({ page, testFeatures }) => {
+    const { center } = testFeatures;
+    await testFeatures.create(DEMO.layer, point(center));
+    await activateDemoLayers(page);
+    await centerMap(page, center, 1);
+    const { x, y } = await mapCoordinateToPagePixel(page, center);
+
+    await test.step('Click at 8 pixels of a point: it is found', async () => {
+      await page.mouse.click(x + 8, y);
+      await expect.poll(async () => (await selectedFeatures(page)).length).toBe(1);
+    });
+
+    await test.step('Click at 25 pixels: nothing is found', async () => {
+      const response = page.waitForResponse((r) => !!r.request().postData()?.includes('GetFeature'));
+      await page.mouse.click(x + 25, y);
+      await (await response).finished();
+      await expect.poll(async () => (await selectedFeatures(page)).length).toBe(0);
+    });
+  });
+
+  test('#159 Message when the maximal number of results is reached', async ({ context, testFeatures }) => {
+    await patchConfig(context, { selection: { maxFeature: 2 } });
+    for (const dx of [0, 1, 2]) {
+      await testFeatures.create(DEMO.layer, point(testFeatures.at(dx, 0)));
+    }
+    const page = await openApp(context);
+    await activateDemoLayers(page);
+    await queryAt(page, testFeatures.center, 2, 1);
+    await expect(page.locator('girafe-infobox').getByText('Maximum number of features reached')).toBeVisible();
+  });
+
+  test('#187 Query a grouped layer whose layers have different resolutions', async ({ context }) => {
+    // Point layer up to a resolution of 3, polygon layer from 3
+    await patchTreeItem(context, DEMO.layer, {
+      layers: `${DEMO.layer},${DEMO.parentLayer}`,
+      childLayers: [
+        { name: DEMO.layer, queryable: true, minResolutionHint: 0, maxResolutionHint: 3 },
+        { name: DEMO.parentLayer, queryable: true, minResolutionHint: 3, maxResolutionHint: 999999999 }
+      ]
+    });
+    const page = await openApp(context);
+    await activateDemoLayers(page);
+    for (const { resolution, layer } of [
+      { resolution: 1, layer: DEMO.layer },
+      { resolution: 5, layer: DEMO.parentLayer }
+    ]) {
+      await test.step(`At a resolution of ${resolution}, only ${layer} is queried`, async () => {
+        await queryAt(page, DEMO.seedPoint, 1, resolution);
+        await expect.poll(async () => (await selectedFeatures(page)).map(({ id }) => id.split('.')[0])).toEqual([layer]);
+      });
+    }
+  });
+
+  test('#241 Query on WMTS layers sharing query layers', async ({ context }) => {
+    const wmts = (id: number, name: string, queryLayers: string) => ({
+      id,
+      name,
+      type: 'WMTS',
+      url: 'https://wmts.geo.admin.ch/EPSG/2056/1.0.0/WMTSCapabilities.xml',
+      layer: 'ch.swisstopo.pixelkarte-grau',
+      imageType: 'image/jpeg',
+      public: true,
+      metadata: { ogcServer: 'qgisserver', queryLayers }
+    });
+    await patchThemes(context, ({ themes }) => {
+      const group = themes.flatMap((theme: any) => theme.children).find((g: any) => g.name === DEMO.mixedGroup);
+      group.children.push(
+        wmts(900001, 'pw_wmts_1', `${DEMO.layer},${DEMO.parentLayer}`),
+        wmts(900002, 'pw_wmts_2', DEMO.parentLayer)
+      );
+    });
+    const page = await openApp(context);
+    await expandGroup(page, DEMO.mixedGroup);
+    const layers = async () => (await selectedFeatures(page)).map(({ id }) => id.split('.')[0]).sort();
+
+    await test.step('Activate both layers and click on the map: the shared query layer is queried once', async () => {
+      await activateLayer(page, 'pw_wmts_1');
+      await activateLayer(page, 'pw_wmts_2');
+      await queryAt(page, DEMO.seedPoint, 2);
+      expect(await layers()).toEqual([DEMO.layer, DEMO.parentLayer]);
+    });
+
+    await test.step('Deactivate one of them: the shared query layer is still queried', async () => {
+      await deactivateLayer(page, 'pw_wmts_1');
+      await queryAt(page, DEMO.seedPoint, 1);
+      expect(await layers()).toEqual([DEMO.parentLayer]);
+    });
   });
 });

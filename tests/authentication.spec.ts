@@ -1,6 +1,6 @@
 import { Page } from '@playwright/test';
-import { test, expect } from './support/fixtures';
-import { ADMIN, centerMap, clickOnMap, DEMO, waitForMapRendered } from './support/helpers';
+import { test, expect, openApp } from './support/fixtures';
+import { ADMIN, centerMap, clickOnMap, DEMO, patchConfig, waitForMapRendered } from './support/helpers';
 import {
   activateLayer,
   answerConfirm,
@@ -144,6 +144,29 @@ test.describe('Authentication', () => {
       await page.locator('#password').fill(ADMIN.password);
       await page.locator('input[type="submit"]').click();
       await page.waitForURL(/authentified=true/);
+      await expect(page.locator('girafe-oauth button.logged-in')).toContainText(ADMIN.username);
+    });
+  });
+
+  test('#204 OpenID Connect login of the backend (loginMode "oidc")', async ({ context }) => {
+    await patchConfig(context, { gmfauth: { loginMode: 'oidc' } });
+    // Simulates the identity provider and the callback of GeoMapFish: session cookie, then back to the application
+    let cameFrom = '';
+    await context.route('**/oidc/login?*', async (route) => {
+      cameFrom = new URL(route.request().url()).searchParams.get('came_from')!;
+      const login = await context.request.post('login', { form: { login: ADMIN.username, password: ADMIN.password } });
+      expect(login.ok()).toBe(true);
+      await route.fulfill({ status: 302, headers: { location: cameFrom } });
+    });
+    const page = await openApp(context);
+
+    await test.step('Click on login: the OpenID Connect route of the backend is used, with the URL to come back', async () => {
+      await page.locator('girafe-oauth #login-btn').click();
+      await page.waitForURL(/authentified=true/);
+      expect(new URL(cameFrom).origin).toBe(new URL(page.url()).origin);
+    });
+
+    await test.step('Back in the application, the user is logged in', async () => {
       await expect(page.locator('girafe-oauth button.logged-in')).toContainText(ADMIN.username);
     });
   });

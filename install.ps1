@@ -240,6 +240,8 @@ if (Test-Path 'front\public\config.json.tmpl')
 Assert-Native 'The HTTP headers configuration'
 & $python (Join-Path $suiteDir 'setup\configure_locale.py') 'geoportal'
 Assert-Native 'The translations configuration'
+& $python (Join-Path $suiteDir 'setup\configure_print.py') 'print\print-apps'
+Assert-Native 'The print configuration'
 
 # pgAdmin at /pg_admin: the project overrides the HAProxy template of the geomapfish-config image
 $gmfConfigVersion = ([IO.File]::ReadAllText((Resolve-Path 'env.default').Path) |

@@ -5,7 +5,7 @@ Playwright tests of a GeoMapFish 2.10 geoportal with the GeoGirafe frontend.
 ## Layout
 
 - `install.ps1` / `install.sh`: install the geoportal in `my-super-gmf-app/` (Docker), served at https://app.localhost:5757 (`admin` / `admin`).
-- `setup/`: files copied into the installed project (docker compose override, HAProxy, front config, MapServer, translations of the demo data), `pytree/` (LiDAR profiles, point cloud kept in `.cache/pointcloud`).
+- `setup/`: files copied into the installed project (docker compose override, HAProxy, front config, MapServer, A0 print template, translations of the demo data), `pytree/` (LiDAR profiles, point cloud kept in `.cache/pointcloud`).
 - `data/`: demo data loaded at install: `gmf_data.sql` (demo edit tables, OGC servers, themes, search entries, a background layer, and restriction areas with the users `est`, `ouest`, `multi`, password = username), `gmf_project.qgs` (QGIS Server project), `gmf_project_bis.qgs` (second project, OGC server `qgisserver_bis`).
 - `tests/*.spec.ts`: one file per epic, tests named after their ticket (`#123 ...`). Features not implemented in GeoGirafe: `test.fixme` (except #59, which fails on purpose). Discarded tests: `tests-non-realisables.md`.
 - `tests/support/`: helpers. `DEMO` in `helpers.ts` holds the names and coordinates of the demo data.

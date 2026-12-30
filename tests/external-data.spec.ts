@@ -9,6 +9,7 @@ import {
   mapScreenshot,
   openPanel,
   patchConfig,
+  patchThemes,
   treeItem
 } from './support/helpers';
 import {
@@ -21,7 +22,7 @@ import {
   MUNICIPALITY_LAYER,
   partlyOutOfBoundsGeojsonFile
 } from './support/external-data';
-import { displayedThemes, layerState } from './support/layertree';
+import { activateLayer, displayedThemes, expandGroup, layerState } from './support/layertree';
 import { generateShortLink } from './support/permalink';
 
 /** Imported files in the layertree */
@@ -177,5 +178,33 @@ test.describe('External data', () => {
       await getFeatureInfo;
       await expect(page.locator('girafe-selection-window')).toBeVisible();
     });
+  });
+
+  test('#215 Query an ArcGIS WMS layer', async ({ context }) => {
+    // Simulated server, on a host allowed by the CSP. In the themes: imported layers can't be queried, see #71
+    const url = 'https://arcgis.geo.admin.ch/arcgis/services/demo/MapServer/WMSServer';
+    await patchThemes(context, ({ ogcServers }) => {
+      Object.assign(ogcServers.MapServer, { url, type: 'arcgis', wfsSupport: false });
+    });
+    const infoFormats: (string | null)[] = [];
+    await context.route(`${url}*`, async (route) => {
+      const params = new URL(route.request().url().toUpperCase()).searchParams;
+      const headers = { 'access-control-allow-origin': '*' };
+      if (params.get('REQUEST') !== 'GETFEATUREINFO') {
+        return route.fulfill({ headers, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>' });
+      }
+      infoFormats.push(params.get('INFO_FORMAT'));
+      const geometry = { type: 'Point', coordinates: DEMO.seedPoint };
+      const features = [{ type: 'Feature', id: 1, properties: { name: 'pw arcgis' }, geometry }];
+      await route.fulfill({ headers, contentType: 'application/geo+json', json: { type: 'FeatureCollection', features } });
+    });
+    const page = await openApp(context);
+    await expandGroup(page, DEMO.mixedGroup);
+    await activateLayer(page, DEMO.mapserverLayer);
+    await centerMap(page, DEMO.seedPoint, 2);
+    await clickOnMap(page, DEMO.seedPoint);
+    // The only format of ArcGIS with geometries
+    await expect.poll(() => infoFormats).toEqual(['APPLICATION/GEO+JSON']);
+    await expect(page.locator('girafe-selection-window').getByText('pw arcgis')).toBeVisible();
   });
 });

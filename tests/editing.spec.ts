@@ -1,6 +1,17 @@
-import { Page } from '@playwright/test';
+import { devices, Page } from '@playwright/test';
 import { test, expect, openApp } from './support/fixtures';
-import { centerMap, clickOnMap, DEMO, getState, OAPIF_URL, toolbarButton, treeItem } from './support/helpers';
+import {
+  centerMap,
+  clickOnMap,
+  DEMO,
+  getState,
+  mapCoordinateToPagePixel,
+  OAPIF_URL,
+  patchThemes,
+  selectBasemap,
+  toolbarButton,
+  treeItem
+} from './support/helpers';
 import { dragOnMap } from './support/drawing';
 import {
   editButton,
@@ -115,6 +126,19 @@ test.describe('Editing', () => {
       await expect(editPanel(page).locator('#layer-selector')).toBeVisible();
       await expect(editPanel(page).locator('#layer-selector option')).toContainText([POINT, LINE, POLYGON]);
     });
+  });
+
+  test('#188 OAPIF editing - without edit service', async ({ context }) => {
+    await patchThemes(context, ({ ogcServers }) => {
+      for (const server of Object.values<any>(ogcServers)) {
+        delete server.uses?.edit;
+      }
+    });
+    const page = await openApp(context, { loggedIn: true });
+    await expandGroup(page, DEMO.group);
+    await treeItem(page, DEMO.layer).hover();
+    await expect(page.locator('girafe-tree-view button[tip="Toggle legend"]').first()).toBeAttached();
+    await expect(page.locator('girafe-tree-view button[tip="Edit layer"]:visible')).toHaveCount(0);
   });
 
   test('#47 Create new feature', async ({ page, request, testFeatures }) => {
@@ -252,6 +276,32 @@ test.describe('Editing', () => {
       });
     });
   }
+
+  test.describe('on a tablet', () => {
+    const { defaultBrowserType: _browser, ...tablet } = devices['Galaxy Tab S4 landscape'];
+    // Not mobile: the desktop interface is used
+    test.use({ ...tablet, userAgent: undefined, isMobile: false });
+    test('#55 Edit a feature on a tablet, in the desktop interface', async ({ page, request, testFeatures }) => {
+      const id = await testFeatures.create(POINT, point(testFeatures.center));
+
+      await test.step('Tap a feature: its attributes are displayed', async () => {
+        await startEditing(page, POINT, testFeatures);
+        await expect(async () => {
+          const { x, y } = await mapCoordinateToPagePixel(page, testFeatures.center);
+          await page.touchscreen.tap(x, y);
+          await expect(attributeForm(page)).toBeVisible({ timeout: 2000 });
+        }).toPass({ timeout: 20_000 });
+      });
+
+      await test.step('Change an attribute and save: the modification is saved', async () => {
+        await formField(page, 'code').fill('TAB');
+        await formField(page, 'code').blur();
+        await editButton(page, 'Save').tap();
+        await expect(editPanel(page).locator('.successMsg')).toHaveText('Feature saved');
+        expect((await getFeature(request, POINT, id)).properties.code).toBe('TAB');
+      });
+    });
+  });
 
   test('#56 Order of the attributes (x-ogc-propertySeq)', async ({ context, testFeatures }) => {
     const order = ['code', 'born_when', 'details', 'status', 'id', 'state', 'parent_ref'];
@@ -416,7 +466,9 @@ test.describe('Editing', () => {
     const before = await getFeature(request, MULTIPOLYGON, id);
 
     await test.step('1. Switch the map to a projection different from the collection CRS', async () => {
-      await page.evaluate(() => ((document as any).geogirafe.state.projection = 'EPSG:3857'));
+      // Basemap in Web Mercator
+      await selectBasemap(page, 'Swisstopo Vector-Tiles');
+      await expect.poll(() => getState(page, 'projection')).toBe('EPSG:3857');
     });
 
     await test.step('2. Start editing -> the user is prompted to switch the map CRS', async () => {

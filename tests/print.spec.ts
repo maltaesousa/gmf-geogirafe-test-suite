@@ -11,7 +11,7 @@ const at = (dx: number, dy: number): [number, number] => [CENTER[0] + dx, CENTER
 
 async function openPrintPanel(page: Page) {
   await openPanel(page, 'print-panel');
-  await expect(page.locator('girafe-print #layout option')).toHaveCount(2);
+  await expect(page.locator('girafe-print #layout option')).toHaveCount(3);
 }
 
 /** @returns the print spec sent to the print proxy */
@@ -35,6 +35,7 @@ async function expectPdf(page: Page, minSize = 0) {
   const body = await response.body();
   expect(body.subarray(0, 5).toString()).toBe('%PDF-');
   expect(body.length).toBeGreaterThan(minSize);
+  return body;
 }
 
 function layersOfType(spec: any, type: string) {
@@ -187,6 +188,21 @@ test.describe('Print', () => {
       expect(group, 'group in the legend').toBeTruthy();
       expect(JSON.stringify(group.classes), 'layer below its group').toContain(DEMO.layer);
     });
+  });
+
+  test('#147 Print A0', async ({ page }) => {
+    // setup/configure_print.py
+    await activateDemoLayers(page);
+    await openPrintPanel(page);
+    await page.locator('girafe-print #layout').selectOption('5 A0 portrait');
+    const spec = await print(page);
+    expect(spec.layout).toBe('5 A0 portrait');
+    // About 8 kB with an empty map
+    const pdf = await expectPdf(page, 30_000);
+    const [, width, height] = pdf.toString('latin1').match(/\/MediaBox\s*\[\s*0 0 ([\d.]+) ([\d.]+)/)!;
+    // 841 x 1189 mm, in points
+    expect(Number(width)).toBeCloseTo(2384, -1);
+    expect(Number(height)).toBeCloseTo(3370, -1);
   });
 
   test('#148 Print with KML', async ({ page }) => {

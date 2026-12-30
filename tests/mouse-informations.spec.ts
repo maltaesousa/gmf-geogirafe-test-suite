@@ -98,6 +98,37 @@ test.describe('Mouse informations', () => {
     });
   });
 
+  test('#120 Right click on the map: altitude', async ({ context }) => {
+    await patchConfig(context, {
+      contextmenu: {
+        sources: [
+          {
+            id: 'altitude',
+            translation: 'Altitude',
+            prefix: '',
+            suffix: ' m',
+            precision: 1,
+            crs: 'EPSG:2056',
+            nodata: 0,
+            // Large file, only read in parts
+            url: 'https://sitn.ne.ch/geodata/pointclouds/Aeriallidar/Lidar2022/05_Grid/mnt/sitn_lidar2022_mnt_1m.cog.tif'
+          }
+        ]
+      }
+    });
+    const page = await openApp(context);
+    const altitude = contextMenu(page).locator('tr', { has: page.locator('td[i18n="Altitude"]') }).locator('td').nth(1);
+    // The file is opened when the application starts
+    await expect(async () => {
+      const { x, y } = await mapCoordinateToPagePixel(page, DEMO.seedPoint);
+      await page.mouse.click(x, y, { button: 'right' });
+      await expect(altitude).toHaveText(/^\s*\d+\.\d m\s*$/, { timeout: 5_000 });
+    }).toPass({ timeout: 40_000 });
+    // 830.7 m according to swisstopo
+    const value = Number.parseFloat((await altitude.innerText()).trim());
+    expect(Math.abs(value - 830.7)).toBeLessThan(2);
+  });
+
   test('#230 Context menu near map borders', async ({ context }) => {
     // The prototype banner covers the bottom right corner of the map
     await patchConfig(context, { branding: { prototypeBanner: false } });

@@ -1,4 +1,5 @@
-import { BrowserContext, Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { BrowserContext, chromium, Page } from '@playwright/test';
 import { test, expect, openApp, skipOnboardingTour } from './support/fixtures';
 import {
   boundingBox,
@@ -9,14 +10,17 @@ import {
   openPanel,
   patchConfig,
   patchJsonResponse,
+  patchThemes,
   setSwitch,
   toolbarButton,
   treeItem,
   waitForApp
 } from './support/helpers';
 import { drawnFeatures } from './support/drawing';
-import { activateDemoLayers, layerState, loginWithForm } from './support/layertree';
-import { querySeedPoint, SEED_LAYERS, selectionWindow } from './support/query';
+import { activateDemoLayers, activateLayer, expandGroup, layerState, loginWithForm, treeElement, treeNames } from './support/layertree';
+import { point } from './support/editing';
+import { BROWSER_ARGS } from './support/localhost-dns';
+import { queryAt, querySeedPoint, SEED_LAYERS, selectionWindow } from './support/query';
 import { collectErrors, dragBy, setSelectPreference, showUserPreferences } from './support/ui';
 
 test.describe('User interface', () => {
@@ -56,6 +60,39 @@ test.describe('User interface', () => {
       await expect.poll(notLoaded, 'Icons not loaded').toEqual([]);
       // Styled button: transparent background instead of the default ButtonFace
       expect(await point.evaluate((button) => getComputedStyle(button).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+    });
+  });
+
+  test('#167 Big layertree', async ({ context }) => {
+    const [groupCount, layerCount] = [40, 25];
+    await patchThemes(context, ({ themes }) => {
+      const theme = themes.find((t: any) => t.name === DEMO.theme);
+      const group = theme.children.find((g: any) => g.name === DEMO.group);
+      const layer = group.children.find((l: any) => l.name === DEMO.layer);
+      for (let g = 0; g < groupCount; g++) {
+        const children = Array.from({ length: layerCount }, (_, l) => ({
+          ...layer,
+          id: 900_000 + g * 1000 + l + 1,
+          name: `pw_layer_${g}_${l}`
+        }));
+        theme.children.push({ ...group, id: 900_000 + g * 1000, name: `pw_group_${g}`, children });
+      }
+    });
+    const page = await openApp(context);
+    const lastGroup = `pw_group_${groupCount - 1}`;
+    const lastLayer = `pw_layer_${groupCount - 1}_${layerCount - 1}`;
+
+    await test.step(`The ${groupCount * layerCount} layers are in the layertree`, async () => {
+      const names = await treeNames(page);
+      expect(names.filter((name) => name.startsWith('pw_layer_'))).toHaveLength(groupCount * layerCount);
+    });
+
+    await test.step('Scroll to the last group and activate its last layer: it is displayed', async () => {
+      await expandGroup(page, lastGroup);
+      const getMap = page.waitForResponse((r) => /REQUEST=GetMap/i.test(r.url()) && r.url().includes(DEMO.layer));
+      await activateLayer(page, lastLayer);
+      expect((await getMap).status()).toBe(200);
+      await expect(treeElement(page, lastLayer)).toBeInViewport();
     });
   });
 
@@ -130,6 +167,47 @@ test.describe('User interface', () => {
     });
   });
 
+  test('#170 #172 Move and resize the info window, opened by a link of a feature', async ({ page, context, testFeatures }) => {
+    const { center, details } = testFeatures;
+    await context.route('https://example.com/**', (route) => route.fulfill({ body: '<html>example</html>', contentType: 'text/html' }));
+    // Title, URL, width, height, top, left
+    const link = `<a href="javascript:gOpenWindow('Info', 'https://example.com/', 420, '310px', 130, 540)">open</a>`;
+    await testFeatures.create(DEMO.layer, point(center), { details: `${details} ${link}` });
+    await activateDemoLayers(page);
+    const window = page.locator('girafe-info-window #draggable');
+
+    await test.step('Query the feature and click on the link: the window has the size and the position of the link', async () => {
+      await queryAt(page, center, 1, 1);
+      await selectionWindow(page).getByText('open', { exact: true }).click();
+      await expect(window).toBeVisible();
+      const box = await boundingBox(window);
+      expect(box.width).toBeCloseTo(420, -1);
+      expect(box.height).toBeCloseTo(310, -1);
+      const parent = await page
+        .locator('girafe-info-window')
+        .evaluate((element: HTMLElement) => element.offsetParent!.getBoundingClientRect().toJSON());
+      expect(box.x - parent.x).toBeCloseTo(540, -1);
+      expect(box.y - parent.y).toBeCloseTo(130, -1);
+    });
+
+    await test.step('Move the window', async () => {
+      const before = await boundingBox(window);
+      await dragBy(page, window.locator('#header .title'), -120, 60);
+      const after = await boundingBox(window);
+      expect(after.x).toBeCloseTo(before.x - 120, -1);
+      expect(after.y).toBeCloseTo(before.y + 60, -1);
+      expect(after.width).toBeCloseTo(before.width, 0);
+    });
+
+    await test.step('Resize the right corner', async () => {
+      const before = await boundingBox(window);
+      await dragBy(page, window.locator('.girafe-resizer.br'), 60, 50);
+      const after = await boundingBox(window);
+      expect(after.width).toBeGreaterThan(before.width + 30);
+      expect(after.height).toBeGreaterThan(before.height + 25);
+    });
+  });
+
   test('#173 About button shows info', async ({ page }) => {
     await openPanel(page, 'about-panel');
     const about = page.locator('girafe-about');
@@ -195,6 +273,46 @@ test.describe('User interface', () => {
       await expect(map).toHaveClass(/darkmap/);
       await expect.poll(canvasFilter).toContain('invert');
     });
+  });
+
+  test('#180 Record a video of the screen', async ({ baseURL }) => {
+    // The screen to share can't be chosen in a test: the browser shares a simulated one
+    const browser = await chromium.launch({
+      args: [...BROWSER_ARGS, '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream']
+    });
+    try {
+      const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true, locale: 'en-US' });
+      const page = await openApp(context);
+      const button = (tip: string) => page.locator(`girafe-video-record button[tip="${tip}"]`);
+
+      await test.step('Start and stop the recording', async () => {
+        await button('record_video').click();
+        await expect(button('stop_video')).toBeVisible();
+        await page.waitForTimeout(2_000);
+        await expect(button('stop_video'), 'Still recording').toBeVisible();
+        await button('stop_video').click();
+      });
+
+      await test.step('Download the video: it can be played', async () => {
+        const [download] = await Promise.all([page.waitForEvent('download'), button('download_video').click()]);
+        expect(download.suggestedFilename()).toMatch(/\.webm$/);
+        const video = await readFile(await download.path());
+        // The CSP of the application forbids data URLs
+        const player = await context.newPage();
+        const width = await player.evaluate(async (base64) => {
+          const element = document.createElement('video');
+          element.src = `data:video/webm;base64,${base64}`;
+          await new Promise((resolve, reject) => {
+            element.onloadeddata = resolve;
+            element.onerror = () => reject(element.error);
+          });
+          return element.videoWidth;
+        }, video.toString('base64'));
+        expect(width).toBeGreaterThan(0);
+      });
+    } finally {
+      await browser.close();
+    }
   });
 
   test('#181 A simple help is shown on pressing help button', async ({ page }) => {

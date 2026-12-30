@@ -393,7 +393,7 @@ SELECT details, 'demo_edit_layers', true, to_tsvector('english', details), geom,
 FROM demo.demo01_edit_point WHERE details = 'Girafe 2.0';
 
 INSERT INTO main.functionality (name, value)
-VALUES ('print_template', '1 A4 portrait'), ('print_template', '2 A4 landscape');
+VALUES ('print_template', '1 A4 portrait'), ('print_template', '2 A4 landscape'), ('print_template', '5 A0 portrait');
 
 INSERT INTO main.role_functionality (role_id, functionality_id)
 SELECT r.id, f.id FROM main.role r, main.functionality f WHERE f.name = 'print_template';
